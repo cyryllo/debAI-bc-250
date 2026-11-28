@@ -137,8 +137,14 @@ Sprawdzone w czystym kontenerze `debian:trixie` (repo z `file:`): pełna
 debai-kernel debai-bc250-network` przechodzi; Mesa 26.1.6 z backports;
 usługi włączone; `bc250_smu` importuje się systemowym `python3`; `umr`
 działa; `purge` sprząta `/etc`. `update-grub` w kontenerze się nie udaje
-(brak `/boot/grub`) — oczekiwane. Niesprawdzone: pobieranie z prawdziwego
-URL-a release (przekierowania GitHub → apt).
+(brak `/boot/grub`) — oczekiwane.
+
+**Opublikowane 2026-11-28**: release `apt`
+(https://github.com/cyryllo/debAI-bc-250/releases/tag/apt), 10 pakietów.
+Sprawdzone w czystym kontenerze z prawdziwego URL-a, poleceniami
+z `docs/INSTALACJA.md`: `wget debai-archive.deb` → `apt install` →
+`apt update` (InRelease i Packages z GitHuba, podpis OK, przekierowania OK) →
+`apt install debai-bc250 debai-kernel` bez błędów i ostrzeżeń.
 
 Zrzuty panelu webowego: z kontenera na laptopie (Playwright/Chromium), PL i EN,
 w `docs/img/`, podpisane jako „nie z BC-250”. Zrzuty `debai-check` i panelu
@@ -188,8 +194,6 @@ nieszkodliwe; dodany do Dockerfile).
 ## Niesprawdzone / otwarte pytania
 
 - **Nic nie było uruchomione na BC-250** (ani pakiety, ani kernel).
-- apt z prawdziwego URL-a release GitHuba (przekierowanie na
-  `release-assets.githubusercontent.com`) — sprawdzić po pierwszej publikacji.
 - Czy dołączony binarny `cyan-skillfish-governor` dobrze działa z dolnym
   punktem 1000 MHz (stockowy kernel).
 - Czy zapis CU przez `umr` trzyma się na stockowym 6.12 (autor mierzył na
@@ -205,8 +209,7 @@ nieszkodliwe; dodany do Dockerfile).
 
 ## Następne kroki
 
-1. **Publikacja release `apt`** (`apt-repo/publish.sh --upload`) — za zgodą
-   Cyryla; potem `apt update` z prawdziwego URL-a w czystym kontenerze.
+1. ~~Publikacja release `apt`~~ — zrobione 2026-11-28.
 2. **Test na BC-250** według `docs/INSTALACJA.md`: najpierw `debai-bc250` na
    stockowym kernelu, `sudo debai-check`; potem `debai-kernel`, restart,
    `uname -r`, `sudo debai-check`,
