@@ -1,0 +1,10 @@
+# debai-250: trixie-backports, installed by base/install.sh.
+#
+# Backports packages have priority 100 by default, so apt never picks them on
+# its own. Only what 90-debai-mesa.pref raises comes from here (Mesa); the
+# rest of the system, the kernel included, stays on trixie / trixie-security.
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie-backports
+Components: main non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg

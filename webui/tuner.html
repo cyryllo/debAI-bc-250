@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>DebAI-250 Tuner</title>
+<style>
+  :root{--bg:#0d0b06;--panel:#1a140b;--panel2:#211a0f;--gold:#d8a849;--gold-lt:#e8c878;--copper:#b9722f;
+        --cream:#efe6d3;--muted:#a9967a;--line:rgba(216,168,73,.2)}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--cream);min-height:100vh}
+  .wrap{max-width:920px;margin:0 auto;padding:16px}
+  header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  header b{color:var(--gold-lt);font-size:1.15rem}
+  .sp{flex:1}
+  .panel{background:linear-gradient(160deg,var(--panel),var(--panel2));border:1px solid var(--line);
+         border-radius:14px;padding:16px;margin-bottom:14px}
+  .panel h3{color:var(--gold-lt);font-size:1rem;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  .row{display:flex;align-items:center;gap:10px;margin:9px 0;flex-wrap:wrap}
+  .row label{min-width:130px;color:var(--muted);font-size:.9rem}
+  input[type=range]{flex:1;min-width:160px;accent-color:var(--gold)}
+  .val{min-width:84px;text-align:right;color:var(--gold-lt);font-family:'DejaVu Sans Mono',monospace;font-weight:700}
+  .btn{background:linear-gradient(135deg,#e8c878,#d8a849 55%,#b9722f);color:#1a130a;border:none;border-radius:10px;
+       padding:9px 16px;font-weight:700;cursor:pointer;font-size:.9rem}
+  .btn:hover{filter:brightness(1.06)} .btn:disabled{opacity:.5;cursor:default}
+  .btn.sec{background:linear-gradient(160deg,#241b10,#1a140b);color:var(--gold-lt);border:1px solid var(--line)}
+  .btn.sec.on{background:rgba(216,168,73,.22);border-color:var(--gold)}
+  .btn.danger{background:linear-gradient(160deg,#2a160e,#1a140b);color:#f0b8a0;border:1px solid rgba(224,123,90,.5)}
+  .btn.lang{padding:6px 10px;font-size:.78rem}
+  .brow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+  .stub{color:var(--muted);font-size:.84rem;margin-top:6px}
+  .pill{display:inline-block;background:rgba(216,168,73,.12);border:1px solid var(--line);border-radius:999px;
+        padding:2px 10px;font-size:.78rem;color:var(--gold-lt)}
+  /* CU grid */
+  .cugrid{display:grid;grid-template-columns:auto repeat(5,1fr);gap:6px;align-items:center;margin-top:8px}
+  .cuh{color:var(--muted);font-size:.72rem;text-align:center}
+  .curow-l{color:var(--muted);font-size:.78rem;font-family:monospace;padding-right:6px}
+  .wgp{height:38px;border-radius:8px;border:1px solid var(--line);display:flex;gap:3px;align-items:center;
+       justify-content:center;cursor:pointer;background:#120e08;transition:.12s}
+  .wgp .cu{width:10px;height:18px;border-radius:3px;background:#3a2d18}
+  .wgp.on{background:rgba(110,170,80,.14);border-color:#6eaa50}
+  .wgp.on .cu{background:#9ccf6a}
+  .wgp.locked{cursor:not-allowed;background:rgba(110,170,80,.08);border-color:rgba(110,170,80,.35)}
+  .wgp.locked .cu{background:#5f7e44}
+  .wgp:not(.locked):hover{border-color:var(--gold)}
+  #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#241b10;border:1px solid var(--gold);
+         color:var(--cream);padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;max-width:90vw}
+  #toast.show{opacity:1}
+  pre.log{background:#08060350;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:monospace;
+          font-size:.74rem;color:#bda874;max-height:200px;overflow:auto;white-space:pre-wrap;margin-top:8px;display:none}
+  #login{min-height:100vh;display:flex;align-items:center;justify-content:center}
+  #login .lbox{width:280px;text-align:center}
+  #login input{width:100%;background:#241b10;color:var(--cream);border:1px solid var(--line);border-radius:8px;
+               padding:9px 12px;margin:7px 0;font-size:.95rem}
+  #login .err{color:#f0b8a0;font-size:.82rem;min-height:1.2em;margin-top:4px}
+  #login .lang{margin-top:10px}
+</style></head>
+<body>
+<div id="login">
+  <div class="panel lbox">
+    <h3>🎛️ DebAI-250 Tuner</h3>
+    <div class="stub" style="margin-bottom:8px" data-t="login_sub"></div>
+    <form id="lform">
+      <input id="u" autocomplete="username" data-tph="login_user_ph"/>
+      <input id="p" type="password" autocomplete="current-password" data-tph="login_pass_ph"/>
+      <button class="btn" type="submit" style="width:100%;margin-top:4px" data-t="login_btn"></button>
+      <div class="err" id="lerr"></div>
+    </form>
+    <div class="brow lang" style="justify-content:center">
+      <button class="btn sec lang" data-l="pl">PL</button>
+      <button class="btn sec lang" data-l="en">EN</button>
+    </div>
+  </div>
+</div>
+<div id="app" style="display:none"><div class="wrap">
+<header><b>🎛️ DebAI-250 Tuner</b><span class="sp"></span>
+  <span class="pill" id="live">CU: – / –</span>
+  <button class="btn sec lang" data-l="pl">PL</button>
+  <button class="btn sec lang" data-l="en">EN</button>
+  <button class="btn sec" id="logout">⎋</button>
+  <button class="btn sec" id="reload">⟳</button>
+</header>
+
+<div class="panel"><h3>⚡ <span data-t="h_preset"></span></h3>
+  <div class="brow" id="presets"><span class="stub" data-t="loading"></span></div>
+  <div class="stub" id="presetdesc"></div>
+</div>
+
+<div class="panel"><h3>🧠 CPU</h3>
+  <div class="row"><label data-t="l_freq_max"></label><input type="range" id="cmhz" min="3500" max="4500" step="50"><span class="val" id="cmhzv"></span></div>
+  <div class="row"><label data-t="l_undervolt"></label><input type="range" id="cscale" min="-50" max="0" step="1"><span class="val" id="cscalev"></span></div>
+  <div class="row"><label data-t="l_temp_limit"></label><input type="range" id="ctemp" min="60" max="95" step="1"><span class="val" id="ctempv"></span></div>
+  <div class="brow"><button class="btn" id="cpuapply" data-t="b_apply"></button><button class="btn sec" id="cpupersist" data-t="b_save_boot"></button>
+    <button class="btn sec" id="cputest" data-t="b_test60"></button><button class="btn sec" id="cpuuv" data-t="b_suggest_uv"></button>
+    <button class="btn sec" id="cpuwiz" data-t="b_find_max"></button></div>
+  <div class="stub" data-t="cpu_hint"></div>
+  <pre class="log" id="cpulog"></pre>
+</div>
+
+<div class="panel"><h3>🎮 GPU</h3>
+  <div class="row"><label data-t="l_freq_max"></label><input type="range" id="gmhz" min="350" max="2200" step="10"><span class="val" id="gmhzv"></span></div>
+  <div class="row"><label data-t="l_volt_max"></label><input type="range" id="gmv" min="700" max="1129" step="1"><span class="val" id="gmvv"></span></div>
+  <div class="row"><label data-t="l_governor"></label>
+    <button class="btn sec" id="govbal" data-m="balanced" data-t="b_balanced"></button>
+    <button class="btn sec" id="govperf" data-m="performance" data-t="b_performance"></button>
+  </div>
+  <div class="brow"><button class="btn" id="gpuapply" data-t="b_apply"></button>
+    <button class="btn sec" id="gputest" data-t="b_test"></button><button class="btn sec" id="gpuwiz" data-t="b_find_max"></button></div>
+  <div class="stub" data-t="gpu_hint"></div>
+  <pre class="log" id="gpulog"></pre>
+</div>
+
+<div class="panel"><h3>🔢 <span data-t="h_cu"></span></h3>
+  <div class="brow">
+    <span class="pill" id="cucount">– CU</span>
+    <button class="btn sec" data-cu="7">24 CU</button>
+    <button class="btn sec" data-cu="15">32 CU</button>
+    <button class="btn sec" data-cu="31">40 CU</button>
+  </div>
+  <div class="cugrid" id="cugrid"></div>
+  <div class="brow"><button class="btn" id="cuapply" data-t="b_apply_cu"></button><button class="btn danger" id="cutest" data-t="b_test_cu"></button></div>
+  <div class="brow" style="margin-top:8px">
+    <span style="color:var(--muted);font-size:.85rem" data-t="l_profiles"></span>
+    <select id="cuprof" style="background:#241b10;color:var(--gold-lt);border:1px solid var(--line);border-radius:8px;padding:6px 9px"></select>
+    <button class="btn sec" id="cuprofapply" data-t="b_load"></button>
+    <button class="btn sec" id="cuprofsave" data-t="b_save_as"></button>
+    <button class="btn danger" id="cuprofdel" data-t="b_delete"></button>
+  </div>
+  <div class="stub" data-t="cu_hint"></div>
+  <pre class="log" id="cutestlog"></pre>
+</div>
+
+<div class="panel"><h3>🧩 <span data-t="h_coremap"></span></h3>
+  <div class="stub" data-t="coremap_hint"></div>
+  <div id="coremap" style="margin-top:8px"></div>
+</div>
+
+<div class="panel"><h3>🌀 <span data-t="h_fan"></span></h3>
+  <div class="row"><label data-t="l_mode"></label>
+    <button class="btn sec" id="fanauto" data-m="auto">Auto</button>
+    <button class="btn sec" id="fanman" data-m="manual" data-t="b_manual"></button>
+  </div>
+  <div class="row"><label data-t="l_speed"></label><input type="range" id="fanpct" min="20" max="100" step="1"><span class="val" id="fanpctv"></span></div>
+  <div class="brow"><button class="btn" id="fanapply" data-t="b_apply"></button></div>
+  <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
+    <div class="row"><label data-t="l_auto_curve"></label>
+      <button class="btn sec" id="fcoff" data-fc="0">Off</button>
+      <button class="btn sec" id="fcon" data-fc="1" data-t="b_curve_active"></button>
+      <select id="fcsrc" style="background:#241b10;color:var(--gold-lt);border:1px solid var(--line);border-radius:8px;padding:6px 9px">
+        <option value="max" data-t="o_temp_max"></option><option value="gpu">GPU</option><option value="cpu">CPU</option></select>
+      <span class="pill" id="fcnow">–</span>
+    </div>
+    <svg id="fcsvg" viewBox="0 0 320 120" style="width:100%;max-width:420px;height:120px;background:#0d0b06;border:1px solid var(--line);border-radius:8px"></svg>
+    <div id="fcpts" style="margin-top:8px"></div>
+    <div class="brow"><button class="btn" id="fcsave" data-t="b_save_curve"></button><button class="btn sec" id="fcadd" data-t="b_add_point"></button></div>
+    <div class="stub" data-t="fan_curve_hint"></div>
+  </div>
+</div>
+
+<div class="panel"><h3>💾 VRAM (UMA)</h3>
+  <div class="row"><label data-t="l_gpu_mem"></label>
+    <select id="vram" style="background:#241b10;color:var(--gold-lt);border:1px solid var(--line);border-radius:8px;padding:7px 10px"></select>
+    <button class="btn" id="vramapply" data-t="b_apply"></button>
+  </div>
+  <div class="stub" data-t="vram_hint"></div>
+</div>
+
+<div class="panel"><h3>🔌 Wake-on-LAN</h3>
+  <div class="row"><label data-t="l_interface"></label><span class="pill" id="wolnic">–</span></div>
+  <div class="row"><label>MAC</label><span class="pill" id="wolmac">–</span></div>
+  <div class="row"><label data-t="l_status"></label><span class="pill" id="wolstate">–</span></div>
+  <div class="brow"><button class="btn sec" id="wolon" data-t="b_enable"></button><button class="btn sec" id="woloff" data-t="b_disable"></button></div>
+  <div class="stub" data-t="wol_hint"></div>
+</div>
+
+</div></div>
+<div id="toast"></div>
+<script>
+const I18N = {
+  pl: {
+    login_sub: "Zaloguj się danymi systemowymi tego komputera",
+    login_user_ph: "Użytkownik", login_pass_ph: "Hasło", login_btn: "Zaloguj",
+    login_denied: "Odmowa dostępu",
+    loading: "Ładowanie…",
+    h_preset: "Preset", h_cu: "Compute Unit (CU) — na gorąco, bez restartu",
+    h_coremap: "Mapa rdzeni CPU", h_fan: "Wentylator",
+    l_freq_max: "Częstotliwość maks.", l_undervolt: "Undervolt (scale)", l_temp_limit: "Limit temperatury",
+    l_volt_max: "Napięcie maks.", l_governor: "Governor", l_profiles: "Profile:",
+    l_mode: "Tryb", l_speed: "Prędkość", l_auto_curve: "Krzywa automatyczna",
+    l_gpu_mem: "Pamięć GPU", l_interface: "Interfejs", l_status: "Status",
+    b_apply: "Zastosuj", b_save_boot: "Zapisz na starcie", b_test60: "Test (60s)",
+    b_suggest_uv: "Zasugeruj UV", b_find_max: "🎰 Znajdź maksimum", b_test: "Test",
+    b_balanced: "Zbalansowany", b_performance: "Wydajność", b_apply_cu: "Zastosuj CU",
+    b_test_cu: "Test CU", b_load: "Wczytaj", b_save_as: "Zapisz jako…", b_delete: "Usuń",
+    b_manual: "Ręczny", b_curve_active: "Krzywa aktywna", b_save_curve: "Zapisz krzywą",
+    b_add_point: "+ punkt", b_enable: "Włącz", b_disable: "Wyłącz",
+    o_temp_max: "temp. maks.",
+    cpu_hint: "≥4000 MHz to tylko do benchmarków: na niektórych płytach może powodować zawieszenia.",
+    gpu_hint: "Powyżej 2200 MHz przy ≤1000 mV zostaje ograniczone do 2200 (zabezpieczenie przed zawieszeniem).",
+    cu_hint: "Pierwsze 3 kolumny (24 CU) to minimum sterownika i pozostają zablokowane. 1 WGP = 2 CU. Zapisz siatkę jako profil, by szybko ją przywołać.",
+    coremap_hint: "Fizyczny układ rdzeni (do przypinania gier). MHz na żywo dla każdego rdzenia.",
+    fan_curve_hint: "Punkty temperatura → % wentylatora. Między punktami prędkość jest interpolowana. „Off” oddaje sterowanie wentylatorem firmware'owi.",
+    vram_hint: "⚠ Wymaga restartu (zapisuje w CMOS/BIOS).",
+    wol_hint: "Wymaga też włączonego Wake-on-LAN/PME w BIOS/UEFI, inaczej płyta zignoruje magic packet mimo tego ustawienia.",
+    cu_active_count: "{n} aktywnych CU",
+    coremap_unavailable: "niedostępne", coremap_col_core: "Rdzeń fizyczny", coremap_col_cpus: "CPU logiczne", coremap_col_mhz: "MHz",
+    coremap_row_core: "rdzeń {core}",
+    coremap_footer: "{n} CPU logicznych na {cores} rdzeni fizycznych. Aby przypiąć grę do konkretnych rdzeni: <code>taskset -c 0-3 &lt;gra&gt;</code>.",
+    no_profile: "(brak profilu)",
+    wol_unsupported: "nieobsługiwane", wol_enabled: "włączone", wol_disabled: "wyłączone",
+    err_prefix: "Błąd: ", err_generic: "Błąd", err_word: "błąd",
+    toast_preset_applying: "Stosuję preset {name}…", toast_preset_applied: "Zastosowano preset {name}",
+    toast_cpu_applying: "Stosuję CPU…", toast_cpu_applied: "CPU zastosowane", toast_cpu_error: "Błąd CPU",
+    toast_cpu_saving: "Zapisuję na starcie…", toast_cpu_saved: "Zapisano na starcie",
+    toast_gpu_applying: "Stosuję GPU…", toast_gpu_applied: "GPU zastosowane", toast_gpu_error: "Błąd GPU",
+    toast_gov_balanced: "Governor: zbalansowany", toast_gov_performance: "Governor: wydajność",
+    toast_cu_applying: "Stosuję CU na gorąco…", toast_cu_applied: "Zastosowano CU: {n} aktywnych", toast_cu_error: "Błąd CU: {e}",
+    toast_cu_test_running: "Test CU w toku (może potrwać 1-2 min)…", toast_cu_test_done: "Test CU zakończony",
+    toast_uv_suggested: "Zasugerowany UV: {v}",
+    toast_max_cpu: "Maks. CPU: {v} MHz", toast_max_gpu: "Maks. GPU: {v} MHz",
+    toast_fan_applying: "Stosuję wentylator…", toast_fan_ok: "Wentylator: {mode}{rpm}", toast_fan_error: "Błąd wentylatora",
+    toast_vram_setting: "Ustawiam VRAM…", toast_vram_ok: "VRAM ustawiona — zrestartuj, aby zastosować", toast_vram_error: "Błąd VRAM",
+    toast_curve_saved: "Krzywa wentylatora zapisana", toast_curve_active_suffix: " i aktywna",
+    toast_profile_saved: "Profil „{name}” zapisany", toast_profile_applying: "Stosuję profil „{name}”…",
+    toast_profile_applied: "Zastosowano profil: {n} CU", toast_profile_deleted: "Profil usunięty",
+    toast_wol_on: "WoL włączone", toast_wol_off: "WoL wyłączone", toast_wol_error: "Błąd",
+    prompt_profile_name: "Nazwa profilu CU:", confirm_delete_profile: "Usunąć profil „{name}”?",
+    confirm_cpu_wizard: "Kreator testuje rosnące częstotliwości (może potrwać kilka minut i obciąża CPU). Kontynuować?",
+    confirm_gpu_wizard: "Kreator testuje rosnące częstotliwości GPU (może potrwać kilka minut). Kontynuować?",
+    log_cpu_test_start: "▶ Test CPU {mhz} MHz scale {scale} (60s)…",
+    log_stable: "✓ Stabilne", log_unstable: "✗ Niestabilne: ",
+    log_uv_searching: "▶ Szukam najlepszego undervolt przy {mhz} MHz…",
+    log_uv_suggested: "✓ Zasugerowany scale: {v}",
+    log_cpu_wizard_start: "🎰 Kreator CPU…", log_gpu_wizard_start: "🎰 Kreator GPU…",
+    log_step: "▶ {mhz} MHz scale {scale} …", log_step_gpu: "▶ {mhz} MHz @ 1000 mV …",
+    log_step_ok: "  ✓ stabilne", log_step_fail: "  ✗ niestabilne — stop",
+    log_max_cpu_found: "🏁 Maksymalne stabilne: {mhz} MHz scale {scale} (zastosowano i zapisano)",
+    log_max_gpu_found: "🏁 Maksymalne stabilne: {mhz} MHz (zastosowano)",
+    log_no_stable_step: "Żaden krok nie był stabilny.",
+    log_gpu_test_start: "▶ Test GPU {mhz} MHz {mv} mV…",
+  },
+  en: {
+    login_sub: "Sign in with this computer's system credentials",
+    login_user_ph: "Username", login_pass_ph: "Password", login_btn: "Sign in",
+    login_denied: "Access denied",
+    loading: "Loading…",
+    h_preset: "Preset", h_cu: "Compute Unit (CU) — hot-swap, no reboot",
+    h_coremap: "CPU core map", h_fan: "Fan",
+    l_freq_max: "Max frequency", l_undervolt: "Undervolt (scale)", l_temp_limit: "Temperature limit",
+    l_volt_max: "Max voltage", l_governor: "Governor", l_profiles: "Profiles:",
+    l_mode: "Mode", l_speed: "Speed", l_auto_curve: "Automatic curve",
+    l_gpu_mem: "GPU memory", l_interface: "Interface", l_status: "Status",
+    b_apply: "Apply", b_save_boot: "Save at boot", b_test60: "Test (60s)",
+    b_suggest_uv: "Suggest UV", b_find_max: "🎰 Find the max", b_test: "Test",
+    b_balanced: "Balanced", b_performance: "Performance", b_apply_cu: "Apply CUs",
+    b_test_cu: "Test CU", b_load: "Load", b_save_as: "Save as…", b_delete: "Delete",
+    b_manual: "Manual", b_curve_active: "Curve active", b_save_curve: "Save curve",
+    b_add_point: "+ point", b_enable: "Enable", b_disable: "Disable",
+    o_temp_max: "max temp",
+    cpu_hint: "≥4000 MHz is benchmark-only: on some boards it can cause freezes.",
+    gpu_hint: "Above 2200 MHz at ≤1000 mV it's capped at 2200 (anti-freeze).",
+    cu_hint: "The first 3 columns (24 CU) are the driver's minimum and stay locked. 1 WGP = 2 CU. Save the grid as a profile to recall it quickly.",
+    coremap_hint: "Physical core layout (for game affinity/pinning). Live MHz per core.",
+    fan_curve_hint: "Temperature points → fan %. Speed is interpolated between points. “Off” hands the fan back to the firmware.",
+    vram_hint: "⚠ Requires a reboot (writes to CMOS/BIOS).",
+    wol_hint: "Also requires Wake-on-LAN/PME enabled in the BIOS/UEFI, otherwise the board will ignore the magic packet despite this setting.",
+    cu_active_count: "{n} active CUs",
+    coremap_unavailable: "unavailable", coremap_col_core: "Physical core", coremap_col_cpus: "Logical CPUs", coremap_col_mhz: "MHz",
+    coremap_row_core: "core {core}",
+    coremap_footer: "{n} logical CPUs across {cores} physical cores. To pin a game to specific cores: <code>taskset -c 0-3 &lt;game&gt;</code>.",
+    no_profile: "(no profile)",
+    wol_unsupported: "unsupported", wol_enabled: "enabled", wol_disabled: "disabled",
+    err_prefix: "Error: ", err_generic: "Error", err_word: "error",
+    toast_preset_applying: "Applying preset {name}…", toast_preset_applied: "Preset {name} applied",
+    toast_cpu_applying: "Applying CPU…", toast_cpu_applied: "CPU applied", toast_cpu_error: "CPU error",
+    toast_cpu_saving: "Saving at boot…", toast_cpu_saved: "Saved at boot",
+    toast_gpu_applying: "Applying GPU…", toast_gpu_applied: "GPU applied", toast_gpu_error: "GPU error",
+    toast_gov_balanced: "Governor: balanced", toast_gov_performance: "Governor: performance",
+    toast_cu_applying: "Applying CU live…", toast_cu_applied: "CUs applied: {n} active", toast_cu_error: "CU error: {e}",
+    toast_cu_test_running: "CU test running (may take 1-2 min)…", toast_cu_test_done: "CU test completed",
+    toast_uv_suggested: "Suggested UV: {v}",
+    toast_max_cpu: "Max CPU: {v} MHz", toast_max_gpu: "Max GPU: {v} MHz",
+    toast_fan_applying: "Applying fan…", toast_fan_ok: "Fan: {mode}{rpm}", toast_fan_error: "Fan error",
+    toast_vram_setting: "Setting VRAM…", toast_vram_ok: "VRAM set — reboot to apply", toast_vram_error: "VRAM error",
+    toast_curve_saved: "Fan curve saved", toast_curve_active_suffix: " and active",
+    toast_profile_saved: "Profile “{name}” saved", toast_profile_applying: "Applying profile “{name}”…",
+    toast_profile_applied: "Profile applied: {n} CUs", toast_profile_deleted: "Profile deleted",
+    toast_wol_on: "WoL enabled", toast_wol_off: "WoL disabled", toast_wol_error: "Error",
+    prompt_profile_name: "CU profile name:", confirm_delete_profile: "Delete profile “{name}”?",
+    confirm_cpu_wizard: "The wizard tests increasing frequencies (may take a few minutes and stresses the CPU). Continue?",
+    confirm_gpu_wizard: "The wizard tests increasing GPU frequencies (may take a few minutes). Continue?",
+    log_cpu_test_start: "▶ CPU test {mhz} MHz scale {scale} (60s)…",
+    log_stable: "✓ Stable", log_unstable: "✗ Unstable: ",
+    log_uv_searching: "▶ Looking for the best undervolt at {mhz} MHz…",
+    log_uv_suggested: "✓ Suggested scale: {v}",
+    log_cpu_wizard_start: "🎰 CPU wizard…", log_gpu_wizard_start: "🎰 GPU wizard…",
+    log_step: "▶ {mhz} MHz scale {scale} …", log_step_gpu: "▶ {mhz} MHz @ 1000 mV …",
+    log_step_ok: "  ✓ stable", log_step_fail: "  ✗ unstable — stop",
+    log_max_cpu_found: "🏁 Max stable: {mhz} MHz scale {scale} (applied and saved)",
+    log_max_gpu_found: "🏁 Max stable: {mhz} MHz (applied)",
+    log_no_stable_step: "No stable step.",
+    log_gpu_test_start: "▶ GPU test {mhz} MHz {mv} mV…",
+  },
+};
+let LANG = localStorage.getItem("debai_lang") || "pl";
+if(!I18N[LANG]) LANG = "pl";
+function T(key, params){
+  let s = (I18N[LANG] && I18N[LANG][key] != null) ? I18N[LANG][key] : key;
+  if(params) for(const k in params) s = s.split("{"+k+"}").join(params[k]);
+  return s;
+}
+function applyI18n(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-t]").forEach(el=>{ el.textContent = T(el.dataset.t); });
+  document.querySelectorAll("[data-tph]").forEach(el=>{ el.placeholder = T(el.dataset.tph); });
+  document.querySelectorAll(".lang-btn, .btn.lang").forEach(b=>b.classList.toggle("on", b.dataset.l===LANG));
+}
+document.querySelectorAll(".btn.lang").forEach(b=>b.addEventListener("click", ()=>{
+  localStorage.setItem("debai_lang", b.dataset.l); location.reload();
+}));
+applyI18n();
+
+const $ = s => document.querySelector(s);
+let STATE = null;
+const CU_ROWS = [["0.0","SE0.SH0"],["0.1","SE0.SH1"],["1.0","SE1.SH0"],["1.1","SE1.SH1"]];
+let cuMask = {};       // key -> 5-bit mask
+let cuFloor = 7;       // locked floor bitmask
+
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2600); }
+async function api(path, body){
+  const o = { credentials:"same-origin" };
+  if(body){ o.method="POST"; o.headers={"Content-Type":"application/json"}; o.body=JSON.stringify(body); }
+  return (await fetch(path, o)).json();
+}
+function popcount(n){ let c=0; while(n){ c+=n&1; n>>=1; } return c; }
+function cuActive(){ let t=0; CU_ROWS.forEach(([k])=> t += popcount(cuMask[k]||0)*2); return t; }
+
+function bindSlider(id, fmt){ const el=$("#"+id), v=$("#"+id+"v"); const upd=()=>v.textContent=fmt(el.value); el.oninput=upd; upd(); }
+
+function renderGov(){ const m=(STATE.gpu||{}).gov_mode||"balanced";
+  $("#govbal").classList.toggle("on", m==="balanced"); $("#govperf").classList.toggle("on", m!=="balanced"); }
+function renderFanMode(mode){ $("#fanauto").classList.toggle("on", mode!=="manual"); $("#fanman").classList.toggle("on", mode==="manual"); }
+
+function renderCU(){
+  const g = $("#cugrid"); g.innerHTML = '<div class="cuh"></div>' +
+    [0,1,2,3,4].map(i=>'<div class="cuh">WGP'+i+'</div>').join('');
+  CU_ROWS.forEach(([k,lbl])=>{
+    g.insertAdjacentHTML('beforeend','<div class="curow-l">'+lbl+'</div>');
+    for(let w=0; w<5; w++){
+      const on = (cuMask[k]>>w)&1;
+      const locked = (cuFloor>>w)&1;
+      const d=document.createElement('div');
+      d.className='wgp'+(on?' on':'')+(locked?' locked':'');
+      d.innerHTML='<div class="cu"></div><div class="cu"></div>';
+      if(!locked) d.onclick=()=>{ cuMask[k]^=(1<<w); renderCU(); };
+      g.appendChild(d);
+    }
+  });
+  $("#cucount").textContent = T("cu_active_count",{n:cuActive()});
+}
+
+function fill(){
+  const s=STATE; const c=s.cpu||{}, g=s.gpu||{}, fan=s.fan||{}, cu=s.cu||{}, vr=s.vram||{};
+  $("#cmhz").value=c.frequency||3700; $("#cscale").value=c.scale||0; $("#ctemp").value=c.max_temperature||85;
+  $("#gmhz").value=g.max_mhz||2200; $("#gmv").value=g.max_mv||1000;
+  $("#fanpct").value=fan.pct||50;
+  ["cmhz","cscale","ctemp","gmhz","gmv","fanpct"].forEach(id=>$("#"+id).dispatchEvent(new Event("input")));
+  renderGov(); renderFanMode(fan.mode);
+  cuFloor = cu.floor!=null?cu.floor:7;
+  cuMask = Object.assign({"0.0":31,"0.1":31,"1.0":31,"1.1":31}, cu.rows||{});
+  renderCU();
+  $("#live").textContent = "CU: "+(cu.active!=null?cu.active:"–")+" / "+(cu.max!=null?cu.max:"–");
+  // VRAM options
+  const sel=$("#vram"); sel.innerHTML="";
+  [2048,3072,4096,6144,8192,10240,12288].forEach(mb=>{ const o=document.createElement("option");
+    o.value=mb; o.textContent=(mb/1024)+" GB"; if(mb===(vr.uma_mb||8192)) o.selected=true; sel.appendChild(o); });
+}
+
+async function load(){
+  const r = await api("/api/tuner");
+  (r.presets||[]).length, STATE = (r.state&&r.state.data)||{};
+  // presets
+  const pc=$("#presets"); pc.innerHTML="";
+  (r.presets||[]).forEach(p=>{ const b=document.createElement("button"); b.className="btn sec"; b.textContent=p.name;
+    b.onclick=async()=>{ $("#presetdesc").textContent=p.desc||""; toast(T("toast_preset_applying",{name:p.name}));
+      const x=await api("/api/tuner/preset",{name:p.name}); toast(x.ok?T("toast_preset_applied",{name:p.name}):(T("err_prefix")+(x.error||""))); setTimeout(load,600); };
+    pc.appendChild(b); });
+  fill();
+}
+
+// bind sliders
+bindSlider("cmhz", v=>v+" MHz"); bindSlider("cscale", v=>v); bindSlider("ctemp", v=>v+" °C");
+bindSlider("gmhz", v=>v+" MHz"); bindSlider("gmv", v=>v+" mV"); bindSlider("fanpct", v=>v+" %");
+
+$("#reload").onclick=load;
+$("#cpuapply").onclick=async()=>{ toast(T("toast_cpu_applying")); const x=await api("/api/tuner/cpu",{mhz:+$("#cmhz").value,scale:+$("#cscale").value,temp:+$("#ctemp").value}); toast(x.ok?T("toast_cpu_applied"):T("toast_cpu_error")); };
+$("#cpupersist").onclick=async()=>{ toast(T("toast_cpu_saving")); const x=await api("/api/tuner/cpu",{mhz:+$("#cmhz").value,scale:+$("#cscale").value,temp:+$("#ctemp").value,persist:true}); toast(x.ok?T("toast_cpu_saved"):T("err_generic")); };
+$("#gpuapply").onclick=async()=>{ toast(T("toast_gpu_applying")); const x=await api("/api/tuner/gpu",{maxmhz:+$("#gmhz").value,maxmv:+$("#gmv").value,minmhz:(STATE.gpu||{}).min_mhz||350,minmv:(STATE.gpu||{}).min_mv||700}); toast(x.ok?T("toast_gpu_applied"):T("toast_gpu_error")); };
+
+function lg(id,msg,clear){ const e=$("#"+id); e.style.display="block"; if(clear)e.textContent=""; e.textContent+=(e.textContent?"\n":"")+msg; e.scrollTop=e.scrollHeight; }
+function busy(b){ document.querySelectorAll(".btn").forEach(x=>x.disabled=b); }
+// --- CPU test / suggest / wizard ---
+$("#cputest").onclick=async()=>{ busy(true); lg("cpulog",T("log_cpu_test_start",{mhz:$("#cmhz").value,scale:$("#cscale").value}),true);
+  const x=await api("/api/tuner/test-cpu",{mhz:+$("#cmhz").value,scale:+$("#cscale").value,temp:+$("#ctemp").value});
+  lg("cpulog", x.ok?(T("log_stable")+(x.bench?(" — "+JSON.stringify(x.bench)):"")):(T("log_unstable")+(x.err||"")) ); busy(false); };
+$("#cpuuv").onclick=async()=>{ busy(true); lg("cpulog",T("log_uv_searching",{mhz:$("#cmhz").value}),true);
+  const x=await api("/api/tuner/suggest-uv",{mhz:+$("#cmhz").value});
+  if(x.ok){ $("#cscale").value=x.suggested_scale; $("#cscale").dispatchEvent(new Event("input")); lg("cpulog",T("log_uv_suggested",{v:x.suggested_scale})); toast(T("toast_uv_suggested",{v:x.suggested_scale})); }
+  else lg("cpulog","✗ "+(x.err||T("err_word"))); busy(false); };
+$("#cpuwiz").onclick=async()=>{ if(!confirm(T("confirm_cpu_wizard")))return;
+  busy(true); const steps=[[3600,-8],[3700,-16],[3800,-20],[3900,-24],[4000,-36]]; let best=null; lg("cpulog",T("log_cpu_wizard_start"),true);
+  for(const [m,s] of steps){ lg("cpulog",T("log_step",{mhz:m,scale:s}));
+    const x=await api("/api/tuner/test-cpu",{mhz:m,scale:s,temp:+$("#ctemp").value});
+    if(x.ok){ best=[m,s]; lg("cpulog",T("log_step_ok")); } else { lg("cpulog",T("log_step_fail")); break; } }
+  if(best){ $("#cmhz").value=best[0]; $("#cscale").value=best[1]; ["cmhz","cscale"].forEach(i=>$("#"+i).dispatchEvent(new Event("input")));
+    await api("/api/tuner/cpu",{mhz:best[0],scale:best[1],temp:+$("#ctemp").value,persist:true}); lg("cpulog",T("log_max_cpu_found",{mhz:best[0],scale:best[1]})); toast(T("toast_max_cpu",{v:best[0]})); }
+  else lg("cpulog",T("log_no_stable_step")); busy(false); };
+// --- GPU test / wizard ---
+$("#gputest").onclick=async()=>{ busy(true); lg("gpulog",T("log_gpu_test_start",{mhz:$("#gmhz").value,mv:$("#gmv").value}),true);
+  const x=await api("/api/tuner/test-gpu",{maxmhz:+$("#gmhz").value,maxmv:+$("#gmv").value,minmhz:(STATE.gpu||{}).min_mhz||350,minmv:(STATE.gpu||{}).min_mv||700});
+  lg("gpulog", x.ok?T("log_stable"):(T("log_unstable")+(x.err||"")) ); busy(false); };
+$("#gpuwiz").onclick=async()=>{ if(!confirm(T("confirm_gpu_wizard")))return;
+  busy(true); const steps=[2000,2050,2100,2150,2200]; let best=null; lg("gpulog",T("log_gpu_wizard_start"),true);
+  for(const m of steps){ lg("gpulog",T("log_step_gpu",{mhz:m}));
+    const x=await api("/api/tuner/test-gpu",{maxmhz:m,maxmv:1000,minmhz:(STATE.gpu||{}).min_mhz||350,minmv:(STATE.gpu||{}).min_mv||700});
+    if(x.ok){ best=m; lg("gpulog",T("log_step_ok")); } else { lg("gpulog",T("log_step_fail")); break; } }
+  if(best){ $("#gmhz").value=best; $("#gmv").value=1000; ["gmhz","gmv"].forEach(i=>$("#"+i).dispatchEvent(new Event("input")));
+    await api("/api/tuner/gpu",{maxmhz:best,maxmv:1000,minmhz:(STATE.gpu||{}).min_mhz||350,minmv:(STATE.gpu||{}).min_mv||700}); lg("gpulog",T("log_max_gpu_found",{mhz:best})); toast(T("toast_max_gpu",{v:best})); }
+  else lg("gpulog",T("log_no_stable_step")); busy(false); };
+$("#govbal").onclick=async()=>{ await api("/api/tuner/govmode",{mode:"balanced"}); STATE.gpu.gov_mode="balanced"; renderGov(); toast(T("toast_gov_balanced")); };
+$("#govperf").onclick=async()=>{ await api("/api/tuner/govmode",{mode:"performance"}); STATE.gpu.gov_mode="performance"; renderGov(); toast(T("toast_gov_performance")); };
+document.querySelectorAll("[data-cu]").forEach(b=> b.onclick=()=>{ const m=+b.dataset.cu; CU_ROWS.forEach(([k])=>cuMask[k]=m|cuFloor); renderCU(); });
+$("#cuapply").onclick=async()=>{ toast(T("toast_cu_applying")); const rows=CU_ROWS.map(([k])=>cuMask[k]|cuFloor);
+  const x=await api("/api/tuner/cu",{rows}); toast(x.ok?T("toast_cu_applied",{n:x.active||cuActive()}):T("toast_cu_error",{e:x.err||x.error||""})); setTimeout(load,500); };
+$("#cutest").onclick=async()=>{ const lg=$("#cutestlog"); lg.style.display="block"; lg.textContent=T("toast_cu_test_running");
+  $("#cutest").disabled=true; const x=await api("/api/tuner/cu-test",{}); $("#cutest").disabled=false;
+  lg.textContent=JSON.stringify(x,null,2); toast(T("toast_cu_test_done")); };
+$("#fanauto").onclick=()=>{ renderFanMode("auto"); };
+$("#fanman").onclick=()=>{ renderFanMode("manual"); };
+$("#fanapply").onclick=async()=>{ const mode=$("#fanman").classList.contains("on")?"manual":"auto"; toast(T("toast_fan_applying"));
+  const x=await api("/api/tuner/fan",{mode,pct:+$("#fanpct").value}); toast(x.ok?T("toast_fan_ok",{mode,rpm:x.rpm?(" "+x.rpm+" RPM"):""}):T("toast_fan_error")); };
+$("#vramapply").onclick=async()=>{ toast(T("toast_vram_setting")); const x=await api("/api/tuner/vram",{mb:+$("#vram").value});
+  toast(x.ok?T("toast_vram_ok"):T("toast_vram_error")); };
+
+// --- CU profiles (#7) ---
+async function loadProfiles(){ const r=await api("/api/tuner/cu-profiles"); const sel=$("#cuprof"); const cur=sel.value;
+  const names=Object.keys(r.profiles||{}); sel.innerHTML=names.length?names.map(n=>'<option>'+n+'</option>').join(""):'<option value="">'+T("no_profile")+'</option>';
+  if(cur&&names.includes(cur))sel.value=cur; }
+$("#cuprofsave").onclick=async()=>{ const n=prompt(T("prompt_profile_name")); if(!n)return;
+  const rows=CU_ROWS.map(([k])=>cuMask[k]|cuFloor); const x=await api("/api/tuner/cu-profile",{action:"save",name:n,rows});
+  if(x.ok){ await loadProfiles(); $("#cuprof").value=n; toast(T("toast_profile_saved",{name:n})); } else toast(T("err_prefix")+(x.error||"")); };
+$("#cuprofapply").onclick=async()=>{ const n=$("#cuprof").value; if(!n)return; toast(T("toast_profile_applying",{name:n}));
+  const x=await api("/api/tuner/cu-profile",{action:"apply",name:n}); toast(x.ok?T("toast_profile_applied",{n:x.active||""}):(T("err_prefix")+(x.err||x.error||""))); setTimeout(load,500); };
+$("#cuprofdel").onclick=async()=>{ const n=$("#cuprof").value; if(!n||!confirm(T("confirm_delete_profile",{name:n})))return;
+  const x=await api("/api/tuner/cu-profile",{action:"delete",name:n}); if(x.ok){ await loadProfiles(); toast(T("toast_profile_deleted")); } };
+
+// --- CPU core map (#8) ---
+async function loadCoremap(){ const r=await api("/api/tuner/coremap"); const el=$("#coremap");
+  if(!r.ok||!r.cpus){ el.innerHTML='<span class="stub">'+T("coremap_unavailable")+'</span>'; return; }
+  // group by physical core
+  const byCore={}; r.cpus.forEach(c=>{ (byCore[c.core]=byCore[c.core]||[]).push(c); });
+  let h='<table style="width:100%;border-collapse:collapse;font-size:.85rem">'+
+    '<tr style="color:var(--muted)"><th style="text-align:left;padding:4px">'+T("coremap_col_core")+'</th><th style="text-align:left">'+T("coremap_col_cpus")+'</th><th style="text-align:right">'+T("coremap_col_mhz")+'</th></tr>';
+  Object.keys(byCore).sort((a,b)=>a-b).forEach(core=>{ const cs=byCore[core];
+    const cpus=cs.map(c=>c.cpu).join(", "); const mhz=cs.map(c=>c.mhz).filter(Boolean).join("/");
+    h+='<tr style="border-top:1px solid rgba(216,168,73,.1)"><td style="padding:5px 4px">'+T("coremap_row_core",{core})+'</td><td class="val" style="text-align:left">CPU '+esc(cpus)+'</td><td style="text-align:right;color:var(--gold-lt);font-family:monospace">'+esc(mhz)+'</td></tr>'; });
+  h+='</table><div class="stub" style="margin-top:6px">'+T("coremap_footer",{n:r.n,cores:Object.keys(byCore).length})+'</div>';
+  el.innerHTML=h;
+}
+function esc(s){ return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
+// --- fan curve (#3) ---
+let FC={enabled:false,source:"max",points:[[40,20],[55,35],[70,55],[80,80],[90,100]]};
+function fcRenderSvg(){ const W=320,H=120,pad=14; const x=t=>pad+(t-30)/(100-30)*(W-2*pad); const y=p=>H-pad-p/100*(H-2*pad);
+  const pts=[...FC.points].sort((a,b)=>a[0]-b[0]);
+  let path=pts.map((p,i)=>(i?"L":"M")+x(p[0]).toFixed(1)+" "+y(p[1]).toFixed(1)).join(" ");
+  let dots=pts.map(p=>'<circle cx="'+x(p[0]).toFixed(1)+'" cy="'+y(p[1]).toFixed(1)+'" r="3.5" fill="#e8c878"/>').join("");
+  $("#fcsvg").innerHTML='<path d="'+path+'" fill="none" stroke="#d8a849" stroke-width="2"/>'+dots+
+    '<text x="4" y="12" fill="#a9967a" font-size="9">100%</text><text x="4" y="'+(H-4)+'" fill="#a9967a" font-size="9">0%</text>'+
+    '<text x="'+(W-26)+'" y="'+(H-4)+'" fill="#a9967a" font-size="9">100°C</text>'; }
+function fcRenderPts(){ const c=$("#fcpts");
+  c.innerHTML=FC.points.map((p,i)=>'<span style="display:inline-flex;align-items:center;gap:3px;margin:3px 6px 3px 0">'+
+    '<input type="number" min="0" max="110" value="'+p[0]+'" data-fct="'+i+'" style="width:54px;background:#0d0b06;border:1px solid var(--line);color:var(--cream);border-radius:6px;padding:4px">°C →'+
+    '<input type="number" min="0" max="100" value="'+p[1]+'" data-fcp="'+i+'" style="width:54px;background:#0d0b06;border:1px solid var(--line);color:var(--cream);border-radius:6px;padding:4px">%'+
+    '<button class="cpy" data-fcdel="'+i+'">✕</button></span>').join("");
+  c.querySelectorAll("[data-fct]").forEach(el=>el.oninput=()=>{FC.points[+el.dataset.fct][0]=+el.value;fcRenderSvg();});
+  c.querySelectorAll("[data-fcp]").forEach(el=>el.oninput=()=>{FC.points[+el.dataset.fcp][1]=+el.value;fcRenderSvg();});
+  c.querySelectorAll("[data-fcdel]").forEach(el=>el.onclick=()=>{if(FC.points.length>2){FC.points.splice(+el.dataset.fcdel,1);fcRenderPts();fcRenderSvg();}});
+}
+function fcRenderMode(){ $("#fcon").classList.toggle("on",FC.enabled); $("#fcoff").classList.toggle("on",!FC.enabled); }
+async function loadFanCurve(){ const r=await api("/api/tuner/fan-curve"); if(r.curve){FC=r.curve;}
+  $("#fcsrc").value=FC.source||"max"; fcRenderMode(); fcRenderPts(); fcRenderSvg();
+  $("#fcnow").textContent=(r.preview!=null?("→ "+r.preview+"%"):"–"); }
+async function fcSave(){ FC.source=$("#fcsrc").value; const x=await api("/api/tuner/fan-curve",{enabled:FC.enabled,source:FC.source,points:FC.points});
+  if(x.ok){FC=x.curve; fcRenderMode(); $("#fcnow").textContent=(x.preview!=null?("→ "+x.preview+"%"):"–"); toast(T("toast_curve_saved")+(FC.enabled?T("toast_curve_active_suffix"):"")); } else toast(T("err_prefix")+(x.error||"")); }
+$("#fcsave").onclick=fcSave;
+$("#fcadd").onclick=()=>{FC.points.push([75,65]);FC.points.sort((a,b)=>a[0]-b[0]);fcRenderPts();fcRenderSvg();};
+$("#fcon").onclick=()=>{FC.enabled=true;fcRenderMode();fcSave();};
+$("#fcoff").onclick=()=>{FC.enabled=false;fcRenderMode();fcSave();};
+
+async function loadWol(){ const r=await api("/api/wol");
+  $("#wolnic").textContent=r.nic||"–"; $("#wolmac").textContent=r.mac||"–";
+  $("#wolstate").textContent = !r.wol_supported ? T("wol_unsupported") : (r.wol_enabled ? T("wol_enabled") : T("wol_disabled")); }
+$("#wolon").onclick=async()=>{ const x=await api("/api/wol/enable",{on:true}); toast(x.ok?T("toast_wol_on"):T("toast_wol_error")); loadWol(); };
+$("#woloff").onclick=async()=>{ const x=await api("/api/wol/enable",{on:false}); toast(x.ok?T("toast_wol_off"):T("toast_wol_error")); loadWol(); };
+
+function boot(){ $("#login").style.display="none"; $("#app").style.display="block";
+  load(); loadProfiles(); loadCoremap(); loadFanCurve(); loadWol(); }
+$("#lform").addEventListener("submit", async ev=>{
+  ev.preventDefault(); $("#lerr").textContent="";
+  const r = await fetch("/api/login", {method:"POST", credentials:"same-origin",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({user:$("#u").value, pass:$("#p").value})});
+  const j = await r.json().catch(()=>({}));
+  if(r.ok && j.ok){ $("#p").value=""; boot(); } else { $("#lerr").textContent = j.error || T("login_denied"); }
+});
+$("#logout").onclick = async ()=>{ await api("/api/logout",{}); location.reload(); };
+(async ()=>{
+  try{ const r = await fetch("/api/me",{credentials:"same-origin"});
+    if(r.ok) boot(); else $("#u").focus();
+  }catch(e){ $("#u").focus(); }
+})();
+</script>
+</body></html>

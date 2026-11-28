@@ -1,0 +1,57 @@
+#!/bin/sh
+# debai-250: turn ACPI CPU frequency scaling on the BC-250 on or off.
+#
+#   debai-acpi-pstates enable | disable | status
+#
+# The board's firmware declares no _PSS, so Linux gets no cpufreq at all and
+# the cores idle around 1400 MHz. Loading SSDT tables as an early initrd gives
+# acpi-cpufreq with 8 steps (800-3200 MHz) plus C-states. The MHz in the table
+# are labels: an SMU overclock above 3200 is not capped by it.
+#
+# Port of SkillFishOS's skillfish-acpi-pstates. Tables from
+# mendesrr/bc250-acpi-fix-updated-8c, see ../acpi/. Difference: we do not edit
+# /etc/default/grub; /etc/default/grub.d/90-debai-bc250.cfg adds the initrd
+# line itself whenever /boot/debai-acpi.cpio exists.
+#
+# Needs a kernel with CONFIG_ACPI_TABLE_UPGRADE=y (Debian's has it) and
+# Secure Boot OFF: under lockdown the kernel refuses to load ACPI tables.
+set -e
+AMLDIR=/usr/local/share/debai-250/acpi
+CPIO=/boot/debai-acpi.cpio
+
+need_root() { [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }; }
+is_bc250() { grep -qi 'AMD BC-250' /proc/cpuinfo 2>/dev/null; }
+
+case "${1:-status}" in
+  enable)
+    need_root
+    if ! is_bc250 && [ "${2:-}" != "--force" ]; then
+      echo "not a BC-250: leaving ACPI alone (--force to override)." >&2
+      exit 0
+    fi
+    ls "$AMLDIR"/SSDT-*.aml >/dev/null 2>&1 || { echo "no tables in $AMLDIR" >&2; exit 1; }
+    # the kernel looks for the tables at exactly this path inside the cpio
+    tmp=$(mktemp -d)
+    mkdir -p "$tmp/kernel/firmware/acpi"
+    cp "$AMLDIR"/SSDT-*.aml "$tmp/kernel/firmware/acpi/"
+    (cd "$tmp" && find kernel | cpio -H newc --create --quiet) > "$CPIO"
+    rm -rf "$tmp"
+    update-grub
+    echo "ACPI P-states on: takes effect at the next boot."
+    ;;
+  disable)
+    need_root
+    rm -f "$CPIO"
+    update-grub
+    echo "ACPI P-states off: firmware behaviour from the next boot."
+    ;;
+  status)
+    if [ -d /sys/devices/system/cpu/cpu0/cpufreq ]; then
+      echo "cpufreq: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver) / $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+    else
+      echo "cpufreq: none (table not loaded, or not rebooted yet)"
+    fi
+    [ -f "$CPIO" ] && echo "table: $CPIO" || echo "table: not installed"
+    ;;
+  *) echo "usage: $0 enable|disable|status" >&2; exit 2 ;;
+esac

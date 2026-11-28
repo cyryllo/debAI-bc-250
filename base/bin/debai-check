@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# debai-250: read-only health check of a BC-250 on Debian 13.
+#
+#   sudo debai-check
+#
+# Changes nothing. Prints one line per item: OK, WARN (works but not as it
+# should) or FAIL (the feature is off). Root is needed for the SMU core mask
+# and for umr; without root those lines say so instead of guessing.
+set -u
+
+ok()   { printf '  \033[32mOK  \033[0m %s\n' "$*"; }
+warn() { printf '  \033[33mWARN\033[0m %s\n' "$*"; }
+fail() { printf '  \033[31mFAIL\033[0m %s\n' "$*"; }
+info() { printf '       %s\n' "$*"; }
+ROOT=0; [ "$(id -u)" -eq 0 ] && ROOT=1
+
+echo "== System"
+. /etc/os-release 2>/dev/null
+[ "${VERSION_CODENAME:-}" = trixie ] && ok "Debian ${VERSION_ID:-?} (trixie)" \
+                                      || warn "not Debian 13 trixie: ${PRETTY_NAME:-unknown}"
+case "$(uname -r)" in
+  *-debai) ok "kernel $(uname -r) (debai, with the BC-250 patches)" ;;
+  *)       ok "kernel $(uname -r) (stock: GPU 1000-2000 MHz, no V/F governor, no tsc=directsync)" ;;
+esac
+if grep -qi 'AMD BC-250' /proc/cpuinfo; then ok "board: AMD BC-250"
+else fail "this is not a BC-250 ($(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-))"; fi
+
+echo "== Mesa / Vulkan"
+mv=$(dpkg-query -W -f '${Version}' mesa-vulkan-drivers 2>/dev/null || true)
+if [ -z "$mv" ]; then fail "mesa-vulkan-drivers not installed"
+elif dpkg --compare-versions "$mv" ge 25.1; then ok "Mesa $mv"
+else fail "Mesa $mv is older than 25.1: RADV has no BC-250 support (run base/install.sh)"; fi
+if command -v vulkaninfo >/dev/null; then
+  dev=$(vulkaninfo --summary 2>/dev/null | grep -m1 -E 'deviceName' | cut -d= -f2- | xargs)
+  [ -n "$dev" ] && ok "Vulkan device: $dev" || fail "vulkaninfo finds no Vulkan device"
+else info "vulkaninfo missing (apt install vulkan-tools) - Vulkan device not checked"; fi
+ls /lib/firmware/amdgpu/cyan_skillfish2_*.bin* >/dev/null 2>&1 \
+  && ok "GPU firmware cyan_skillfish2 present" || fail "no cyan_skillfish2 firmware (apt install firmware-amd-graphics)"
+
+echo "== Kernel command line"
+cmd=$(cat /proc/cmdline)
+case " $cmd " in
+  *" amdgpu.ppfeaturemask="*)
+    m=$(sed -n 's/.*amdgpu\.ppfeaturemask=\(0x[0-9a-fA-F]*\).*/\1/p' <<<"$cmd")
+    (( (m & 0x8000) == 0 )) && ok "GFXOFF off ($m)" || fail "GFXOFF still on in $m: the GPU can hang on wake-up"
+    (( (m & 0x4000) != 0 )) && ok "OverDrive on (pp_od_clk_voltage usable)" || warn "OverDrive off in $m: the GPU governor cannot set clocks" ;;
+  *) fail "no amdgpu.ppfeaturemask: GFXOFF is on (base/install.sh then reboot)" ;;
+esac
+if ls /sys/class/iommu/* >/dev/null 2>&1; then
+  warn "IOMMU is active - it is broken on the BC-250, turn it off in the BIOS"
+else ok "IOMMU off"; fi
+
+echo "== CPU"
+n=$(nproc --all)
+[ "$n" -ge 16 ] && ok "$n threads online (8 cores unlocked)" || warn "$n threads (6c/12t - core unlock not active)"
+if [ "$ROOT" = 1 ] && [ -x /usr/local/bin/skillfish-core-unlock ]; then
+  info "SMU core mask: $(/usr/local/bin/skillfish-core-unlock --maschera 2>/dev/null || echo unreadable) (0x77 = 6 cores, 0xff = 8)"
+fi
+[ -f /etc/skillfish/core-unlock.abilitato ] && info "core unlock enabled at boot" \
+                                           || info "core unlock not enabled (install.sh --enable-8core)"
+if [ -d /sys/devices/system/cpu/cpu0/cpufreq ]; then
+  ok "cpufreq: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver)/$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+else warn "no cpufreq: the ACPI P-state table is not loaded (cores idle near 1400 MHz)"; fi
+cs=$(cat /sys/devices/system/clocksource/clocksource0/current_clocksource 2>/dev/null)
+if [ "$cs" = tsc ]; then ok "clocksource tsc"
+else warn "clocksource $cs, not tsc: the kernel marked the TSC unstable (the debai kernel fixes it: patch 0205 + tsc=directsync)"; fi
+if [ "$ROOT" = 1 ] && dmesg 2>/dev/null | grep -qi 'tsc.*unstable'; then
+  warn "dmesg: TSC marked unstable during this boot"
+fi
+
+echo "== GPU"
+od=$(ls /sys/class/drm/card*/device/pp_od_clk_voltage 2>/dev/null | head -1)
+if [ -n "$od" ]; then
+  # -a: amdgpu pads this sysfs file with NULs on some ASICs, and grep would
+  # otherwise call it binary and print nothing useful
+  r=$(grep -a -m1 -E '^SCLK:' "$od" | tr -s ' ')
+  if [ -n "$r" ]; then
+    ok "pp_od_clk_voltage: range ${r#SCLK: }"
+    case "$r" in *2000Mhz*) info "stock kernel range (1000-2000 MHz); a patched kernel gives 350-2230" ;; esac
+  else warn "pp_od_clk_voltage has no SCLK range: OverDrive off, or not a BC-250"; fi
+else fail "no pp_od_clk_voltage: OverDrive is off or amdgpu did not bind"; fi
+systemctl is-active --quiet cyan-skillfish-governor && ok "GPU governor running" \
+                                                   || warn "cyan-skillfish-governor not running"
+if [ -f /run/skillfish/cu_active ]; then
+  cu=$(cat /run/skillfish/cu_active)
+  [ "$cu" = "40/40" ] && ok "Compute Units $cu" || warn "Compute Units $cu"
+elif [ ! -x /usr/local/bin/umr ]; then fail "umr not installed: stuck at 24 CU (sudo base/build-umr.sh)"
+else warn "skillfish-cu has not run yet (systemctl status skillfish-cu)"; fi
+
+echo "== Services"
+for u in skillfish-core-unlock skillfish-cu bc250-smu-oc cyan-skillfish-governor; do
+  st=$(systemctl is-enabled "$u" 2>/dev/null); [ -n "$st" ] || st=missing
+  info "$(printf '%-26s %s / %s' "$u" "$st" "$(systemctl is-active "$u" 2>/dev/null)")"
+done

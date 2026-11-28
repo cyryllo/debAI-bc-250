@@ -1,0 +1,14 @@
+[Unit]
+Description=Cyan Skillfish GPU Governor
+
+[Service]
+# Skip, rather than fail and restart every 5 s forever, on anything that is
+# not a BC-250 (SkillFishOS measured 231 restarts in minutes in a VM).
+ExecCondition=/usr/local/bin/skillfish-is-bc250
+ExecStart=/usr/bin/cyan-skillfish-governor /etc/cyan-skillfish-governor/config.toml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+

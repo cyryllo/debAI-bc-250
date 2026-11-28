@@ -1,0 +1,17 @@
+# debai-250: Mesa comes from trixie-backports, everything else from trixie.
+#
+# WHY: trixie ships Mesa 25.0.7, and RADV only learned the BC-250 (gfx1013,
+# Cyan Skillfish) in 25.1: without a newer Mesa there is no usable Vulkan, so
+# no games. trixie-backports carries 26.1.x.
+#
+# src:mesa pins every binary package built from the mesa source (RADV,
+# radeonsi, gallium, GBM, EGL/GLX, VA-API...), so they always move together:
+# a half-upgraded Mesa is the classic black-screen-after-update failure.
+#
+# Checked on a Debian 13 box on 2026-11-28 with a sandboxed apt: with this file
+# in place the candidates are mesa 26.1.6-1~bpo13+1, while linux-image-amd64
+# stays 6.12.118-1 (trixie-security) and no other package moves to backports.
+# Installing it pulled no new libdrm and no new LLVM.
+Package: src:mesa
+Pin: release n=trixie-backports
+Pin-Priority: 500
