@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libssl-dev libelf-dev libdw-dev dwarves \
         debhelper dpkg-dev fakeroot \
         xz-utils zstd ca-certificates curl gnupg \
-        rustc rust-src bindgen libclang-dev clang lld \
+        rustc rust-src rustfmt bindgen libclang-dev clang lld \
     && rm -rf /var/lib/apt/lists/*
 
 ARG UID=1000
