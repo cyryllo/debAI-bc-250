@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ]; then
+    systemctl disable skillfish-tunerd.service >/dev/null 2>&1 || true
+    [ -d /run/systemd/system ] && systemctl stop skillfish-tunerd.service >/dev/null 2>&1 || true
+fi
+
+exit 0

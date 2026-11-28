@@ -1,0 +1,29 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    install -d /etc/skillfish
+    if [ ! -f /etc/skillfish/tunerd.json ]; then
+        # The login form's default user name: the first normal user
+        # (uid 1000, the one the Debian installer creates). Any local account
+        # with a password can log in; this only fills the field.
+        u=$(getent passwd 1000 | cut -d: -f1)
+        [ -n "$u" ] || u=root
+        cat > /etc/skillfish/tunerd.json <<JSON
+{
+  "bind": "0.0.0.0",
+  "port": 8443,
+  "user": "$u",
+  "modules": { "tuner": true }
+}
+JSON
+    fi
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
+    systemctl enable skillfish-tunerd.service >/dev/null 2>&1 || true
+    if [ -d /run/systemd/system ]; then
+        systemctl restart skillfish-tunerd.service >/dev/null 2>&1 || true
+    fi
+    [ -n "$2" ] || echo "debai: web panel on https://$(hostname):8443/ (self-signed certificate, log in with your Linux user)"
+fi
+
+exit 0

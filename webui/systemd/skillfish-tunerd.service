@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/skillfish-tunerd
+ExecStart=/usr/bin/skillfish-tunerd
 Restart=on-failure
 RestartSec=3
 

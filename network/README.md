@@ -11,7 +11,7 @@ and could in principle be reused on any box, not just a BC-250.
 
 ## What this installs
 
-- `enable-wol.sh` → `/usr/local/bin/skillfish-enable-wol` — detects the
+- `enable-wol.sh` → `/usr/bin/skillfish-enable-wol` — detects the
   primary NIC (the one used for the default route) and runs `ethtool -s
   <nic> wol g` to turn on magic-packet wake.
 - `skillfish-wol.service` — runs that script once at every boot.
@@ -26,7 +26,7 @@ you'd have to re-run it by hand after every restart.
 ## Install
 
 ```sh
-sudo ./install.sh
+sudo apt install debai-bc250-network
 ```
 
 ## Important: BIOS/UEFI setting required too

@@ -23,9 +23,11 @@ quick smoke test after installing.
 ## Install
 
 ```sh
-sudo ../tuning/install.sh   # must come first — this panel only shells out to it
-sudo ./install.sh
+sudo apt install debai-bc250-webui   # pulls debai-bc250-tuning, whose helper it drives
 ```
+
+The package seeds `/etc/skillfish/tunerd.json` with the uid-1000 user as the
+default login and starts the service.
 
 Then browse to `https://<box>:8443/` from another machine on the LAN (the
 box itself has no desktop/browser in the headless setup) and log in with a

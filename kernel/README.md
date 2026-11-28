@@ -40,16 +40,11 @@ the diff against Debian's.
 
 ## Install (on the BC-250)
 
-Copy `out/` to the board, then:
-
-```
-sudo kernel/install.sh out/
-```
-
-It installs `linux-image-7.3.4-debai` and `linux-headers-7.3.4-debai`,
-holds them (`apt-mark hold`), and runs `update-grub`. **Not**
-`linux-libc-dev` (it would replace Debian's) and not the `-dbg` package. The
-stock 6.12 stays under "Advanced options" in GRUB as the fallback.
+From the apt repository: `sudo apt install debai-kernel` (a metapackage that
+pulls `linux-image-7.3.4-debai` and `linux-headers-7.3.4-debai`). Not
+`linux-libc-dev` (it would replace Debian's) and not the `-dbg` package:
+`../apt-repo/publish.sh` leaves both out of the repository. The stock 6.12
+stays under "Advanced options" in GRUB as the fallback.
 
 The command line comes from `base/grub/90-debai-bc250.cfg`, which also adds
 `tsc=directsync` (patch 0205; the stock kernel ignores it).

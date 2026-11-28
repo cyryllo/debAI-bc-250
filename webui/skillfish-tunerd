@@ -13,7 +13,7 @@ SECRET_F = os.path.join(STATE, "tunerd.secret")
 CERT_F = os.path.join(STATE, "tunerd-cert.pem")
 KEY_F = os.path.join(STATE, "tunerd-key.pem")
 WEB = "/usr/share/skillfish/tunerd"
-HUD = "/usr/local/bin/skillfish-hud-val"
+HUD = "/usr/bin/skillfish-hud-val"
 SESSION_TTL = 8 * 3600
 
 DEFAULT_CONF = {"bind": "0.0.0.0", "port": 8443, "user": "skillfish",
@@ -156,7 +156,7 @@ def read_all():
 
 
 # ---------------- tuner backend ----------------
-TUNER_HELPER = "/usr/local/bin/skillfish-tuner-helper"
+TUNER_HELPER = "/usr/bin/skillfish-tuner-helper"
 PRESETS_F = "/usr/share/skillfish/tuner-presets.json"
 
 

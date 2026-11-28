@@ -29,7 +29,7 @@ echo "== Mesa / Vulkan"
 mv=$(dpkg-query -W -f '${Version}' mesa-vulkan-drivers 2>/dev/null || true)
 if [ -z "$mv" ]; then fail "mesa-vulkan-drivers not installed"
 elif dpkg --compare-versions "$mv" ge 25.1; then ok "Mesa $mv"
-else fail "Mesa $mv is older than 25.1: RADV has no BC-250 support (run base/install.sh)"; fi
+else fail "Mesa $mv is older than 25.1: RADV has no BC-250 support (apt install debai-bc250-base, needs debai-archive)"; fi
 if command -v vulkaninfo >/dev/null; then
   dev=$(vulkaninfo --summary 2>/dev/null | grep -m1 -E 'deviceName' | cut -d= -f2- | xargs)
   [ -n "$dev" ] && ok "Vulkan device: $dev" || fail "vulkaninfo finds no Vulkan device"
@@ -44,7 +44,7 @@ case " $cmd " in
     m=$(sed -n 's/.*amdgpu\.ppfeaturemask=\(0x[0-9a-fA-F]*\).*/\1/p' <<<"$cmd")
     (( (m & 0x8000) == 0 )) && ok "GFXOFF off ($m)" || fail "GFXOFF still on in $m: the GPU can hang on wake-up"
     (( (m & 0x4000) != 0 )) && ok "OverDrive on (pp_od_clk_voltage usable)" || warn "OverDrive off in $m: the GPU governor cannot set clocks" ;;
-  *) fail "no amdgpu.ppfeaturemask: GFXOFF is on (base/install.sh then reboot)" ;;
+  *) fail "no amdgpu.ppfeaturemask: GFXOFF is on (apt install debai-bc250-base, then reboot)" ;;
 esac
 if ls /sys/class/iommu/* >/dev/null 2>&1; then
   warn "IOMMU is active - it is broken on the BC-250, turn it off in the BIOS"
@@ -53,11 +53,11 @@ else ok "IOMMU off"; fi
 echo "== CPU"
 n=$(nproc --all)
 [ "$n" -ge 16 ] && ok "$n threads online (8 cores unlocked)" || warn "$n threads (6c/12t - core unlock not active)"
-if [ "$ROOT" = 1 ] && [ -x /usr/local/bin/skillfish-core-unlock ]; then
-  info "SMU core mask: $(/usr/local/bin/skillfish-core-unlock --maschera 2>/dev/null || echo unreadable) (0x77 = 6 cores, 0xff = 8)"
+if [ "$ROOT" = 1 ] && [ -x /usr/bin/skillfish-core-unlock ]; then
+  info "SMU core mask: $(/usr/bin/skillfish-core-unlock --maschera 2>/dev/null || echo unreadable) (0x77 = 6 cores, 0xff = 8)"
 fi
 [ -f /etc/skillfish/core-unlock.abilitato ] && info "core unlock enabled at boot" \
-                                           || info "core unlock not enabled (install.sh --enable-8core)"
+                                           || info "core unlock not enabled (sudo touch /etc/skillfish/core-unlock.abilitato && sudo reboot)"
 if [ -d /sys/devices/system/cpu/cpu0/cpufreq ]; then
   ok "cpufreq: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver)/$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
 else warn "no cpufreq: the ACPI P-state table is not loaded (cores idle near 1400 MHz)"; fi
@@ -84,7 +84,7 @@ systemctl is-active --quiet cyan-skillfish-governor && ok "GPU governor running"
 if [ -f /run/skillfish/cu_active ]; then
   cu=$(cat /run/skillfish/cu_active)
   [ "$cu" = "40/40" ] && ok "Compute Units $cu" || warn "Compute Units $cu"
-elif [ ! -x /usr/local/bin/umr ]; then fail "umr not installed: stuck at 24 CU (sudo base/build-umr.sh)"
+elif [ ! -x /usr/bin/umr ]; then fail "umr not installed: stuck at 24 CU (apt install umr)"
 else warn "skillfish-cu has not run yet (systemctl status skillfish-cu)"; fi
 
 echo "== Services"

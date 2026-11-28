@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove|purge) [ -d /run/systemd/system ] && systemctl daemon-reload || true ;;
+esac
+if [ "$1" = purge ]; then
+    rm -f /etc/bc250-smu-oc.conf /etc/cyan-skillfish-governor/config.toml
+    rm -f /etc/cyan-skillfish-governor/config.toml.bak.*
+    rmdir /etc/cyan-skillfish-governor 2>/dev/null || true
+fi
+
+exit 0

@@ -16,4 +16,12 @@ what is not, next steps. Update it when any of that changes.
   `docs/OPTIMIZATIONS.md`). Don't edit it; copy what we need here and say
   where it came from. `kernel/patches/` is such a copy — keep it verbatim.
 - Kernel build work dir (outside the repo): `~/debai-250-kernel-build`.
-- Never push or force-push without asking.
+- Install path for users is apt only: `packaging/build.sh` (debs, docker),
+  `apt-repo/publish.sh` (flat repo in the GitHub release `apt`). Signing key
+  (private, no passphrase) in `~/.local/share/debai-apt/gnupg`; never commit
+  it. Build output: `~/debai-250-build/{debs,repo}`.
+- Docs come in pairs: Polish (`README.md`, `docs/INSTALACJA.md`,
+  `docs/NARZEDZIA.md`) and English (`README.en.md`, `docs/INSTALL.en.md`,
+  `docs/TOOLS.en.md`); change both. Screenshots only real ones, labelled if
+  not from a BC-250 (`docs/img/README.md`).
+- Never push, force-push or publish the `apt` release without asking.

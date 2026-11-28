@@ -2,21 +2,23 @@
 
 Everything needed to set Compute Units, CPU clock/voltage, GPU safe-point
 governor mode, and fan curve on a bare-Debian BC-250 box, extracted from
-SkillFishOS and with its wiring bugs fixed. Run `./install.sh` as root once
-the kernel from `../kernel/` is installed and you've rebooted into it.
+SkillFishOS and with its wiring bugs fixed. Packaged as `debai-bc250-tuning`
+(`../packaging/build.sh`); works on the stock kernel and on `debai-kernel`.
 
 ## What's here and how it fits together
 
-- **`bc250_smu_oc/`** — vendored CPU overclock/undervolt engine (talks to the
-  SMU mailbox). Needs the upstream `bc250_smu` pip package, which
-  `install.sh` puts in a dedicated venv at `/opt/bc250_smu_oc/venv` — **fixing
-  a real bug**: the original repo's systemd unit called plain `python3`,
-  which never has `bc250_smu` installed anywhere, so the service as shipped
-  would raise `ModuleNotFoundError`. Also fixed: `skillfish-tuner-helper` had
-  a third, different hardcoded path (`/root/bc250_smu_oc`) than the systemd
-  unit's `/opt/bc250_smu_oc` and the ISO's pipx install — this repo now
-  canonically uses `/opt/bc250_smu_oc` everywhere, with an `OC_PY` constant so
-  the helper always calls the venv's interpreter.
+- **`bc250_smu_oc`** — CPU overclock/undervolt engine (talks to the SMU
+  mailbox), [bc250-collective/bc250_smu_oc](https://github.com/bc250-collective/bc250_smu_oc)
+  at a pinned commit, fetched by `../packaging/build.sh` into
+  `/usr/lib/bc250-smu-oc/` together with its `bc250_smu` package, so plain
+  `python3` imports it: no venv, no pip at install time. The original repo's
+  unit called `python3` without `bc250_smu` installed anywhere
+  (`ModuleNotFoundError`), and the helper and the unit disagreed on the path;
+  both now use `/usr/lib/bc250-smu-oc`. The service is installed **disabled**.
+- **`debai-governor-config`** — `ExecStartPre` of the governor: picks
+  `config-stock-kernel.toml` (1000-2000 MHz) or `config.toml` (350-2230 MHz)
+  for the running kernel, and only while the config is one of those two
+  files unchanged.
 - **`skillfish-tuner-helper`** — the privileged daemon everything else talks
   to (CPU OC, GPU governor mode, fan curve, CU rows, benchmarks). Started via
   polkit (see `os.skillfish.tuner.policy`), reads one JSON command per stdin
@@ -45,8 +47,8 @@ the kernel from `../kernel/` is installed and you've rebooted into it.
 
 ## Not resolved here
 
-- **`umr`** — hard requirement for CU control, not in Debian.
-  `../base/build-umr.sh` builds the pinned 1.0.11 release.
+- **`umr`** — hard requirement for CU control, not in Debian: the `umr`
+  package, built by `../packaging/build.sh` from the pinned 1.0.11 tag.
 - **`vkpeak`** — optional, for benchmarks/CU health-test only. See
   `vkpeak/README.md`.
 - **`bc250memcfg`** (VRAM/UMA resize) — referenced by `skillfish-tuner-helper`
@@ -55,16 +57,9 @@ the kernel from `../kernel/` is installed and you've rebooted into it.
   The set-vram action will just fail gracefully (`{"ok": false}`) until you
   track this down yourself.
 
-## Install order
+## Install
 
-1. `../base/install.sh` and a reboot first: it turns OverDrive on (without it
-   the governor cannot set a clock) and installs `skillfish-is-bc250`, which
-   the units here use as a guard. The patched kernel from `../kernel/` is
-   optional: on the stock kernel the governor gets a 1000-2000 MHz curve
-   (`cyan-skillfish-governor/config-stock-kernel.toml`, picked by
-   `install.sh` from the range the kernel reports) instead of 350-2200, and
-   the Tuner clamps its presets to that range too.
-2. `sudo ../base/build-umr.sh` (required for CU control), optionally `vkpeak`.
-3. `sudo ./install.sh`
-4. Reboot (loads `nct6683 force=1` for fan control) or
-   `sudo modprobe nct6683 force=1` to pick it up immediately.
+`sudo apt install debai-bc250` (or `debai-bc250-tuning`), then reboot: the
+reboot applies the kernel parameters from `debai-bc250-base` (OverDrive on,
+without which the governor cannot set a clock) and loads `nct6683 force=1`
+for the fans. See `../docs/INSTALL.en.md`.

@@ -16,7 +16,7 @@
 # Needs a kernel with CONFIG_ACPI_TABLE_UPGRADE=y (Debian's has it) and
 # Secure Boot OFF: under lockdown the kernel refuses to load ACPI tables.
 set -e
-AMLDIR=/usr/local/share/debai-250/acpi
+AMLDIR=/usr/share/debai-250/acpi
 CPIO=/boot/debai-acpi.cpio
 
 need_root() { [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }; }

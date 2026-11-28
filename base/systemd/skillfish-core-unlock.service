@@ -36,8 +36,8 @@ RemainAfterExit=yes
 # dell'installazione: funziona, ma basta che qualcosa riscriva questo
 # file dopo e la macchina resta scoperta. Su un PC che non e' una
 # BC-250 il servizio parte, non trova le CU e fallisce a ogni avvio.
-ExecCondition=/usr/local/bin/skillfish-is-bc250
-ExecStart=/usr/local/bin/skillfish-core-unlock
+ExecCondition=/usr/bin/skillfish-is-bc250
+ExecStart=/usr/bin/skillfish-core-unlock
 
 [Install]
 WantedBy=sysinit.target

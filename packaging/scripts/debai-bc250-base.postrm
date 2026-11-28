@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove|purge)
+        [ -d /run/systemd/system ] && systemctl daemon-reload || true
+        # 90-debai-bc250.cfg is a conffile: on remove it stays (and keeps adding
+        # the parameters) until purge; regenerate grub.cfg either way.
+        if command -v update-grub >/dev/null 2>&1; then update-grub 2>/dev/null || true; fi
+        ;;
+esac
+if [ "$1" = purge ]; then
+    rm -f /etc/skillfish/core-unlock.abilitato
+    rmdir /etc/skillfish 2>/dev/null || true
+fi
+
+exit 0

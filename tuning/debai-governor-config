@@ -1,0 +1,34 @@
+#!/bin/sh
+# debai-250: pick the cyan-skillfish-governor curve for the running kernel.
+# Runs as ExecStartPre of cyan-skillfish-governor.service, so switching
+# between the debai kernel and the stock one in GRUB just works.
+#
+#   stock Debian kernel: the driver accepts 1000-2000 MHz -> config-stock-kernel.toml
+#   debai kernel:        350-2230 MHz                     -> config.toml
+#
+# Only a config that is byte-for-byte one of our two files (or missing) is
+# replaced. Once you or the tuner change it, it is yours and stays as it is
+# (skillfish-tuner-helper already clamps its points to the kernel's range).
+set -eu
+SRC=/usr/share/debai-250/governor
+DST=/etc/cyan-skillfish-governor/config.toml
+
+max=""
+for od in /sys/class/drm/card*/device/pp_od_clk_voltage; do
+    [ -r "$od" ] || continue
+    max=$(tr -d '\000' < "$od" | sed -n 's/^SCLK: *[0-9]*Mhz *\([0-9]*\)Mhz.*/\1/p' | head -1)
+    [ -n "$max" ] && break
+done
+
+if [ -z "$max" ]; then
+    echo "debai-governor-config: no SCLK range in pp_od_clk_voltage (OverDrive off?), config left as is" >&2
+    exit 0
+fi
+if [ "$max" -le 2000 ]; then want="$SRC/config-stock-kernel.toml"; else want="$SRC/config.toml"; fi
+
+if [ ! -e "$DST" ] || cmp -s "$DST" "$SRC/config.toml" || cmp -s "$DST" "$SRC/config-stock-kernel.toml"; then
+    if ! cmp -s "$DST" "$want" 2>/dev/null; then
+        install -D -m 0644 "$want" "$DST"
+        echo "debai-governor-config: kernel ceiling ${max} MHz, using ${want##*/}"
+    fi
+fi

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ]; then
+    systemctl disable skillfish-core-unlock.service >/dev/null 2>&1 || true
+    # The table is a file we made in /boot: take it out while the tool exists.
+    rm -f /boot/debai-acpi.cpio
+fi
+
+exit 0

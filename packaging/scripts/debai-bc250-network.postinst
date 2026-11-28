@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
+    udevadm control --reload >/dev/null 2>&1 || true
+    systemctl enable skillfish-wol.service >/dev/null 2>&1 || true
+    [ -d /run/systemd/system ] && systemctl restart skillfish-wol.service >/dev/null 2>&1 || true
+    [ -n "$2" ] || echo "debai: Wake-on-LAN on. It also has to be enabled in the BIOS to wake from power-off."
+fi
+
+exit 0

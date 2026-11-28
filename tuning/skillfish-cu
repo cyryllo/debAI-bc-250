@@ -25,7 +25,7 @@
 #
 # See issue #77. Reported by tom lima.
 set -u
-UMR=/usr/local/bin/umr
+UMR=/usr/bin/umr
 
 # SENZA umr QUESTO STRUMENTO NON PUO' FARE NIENTE, E DEVE DIRLO.
 #

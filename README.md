@@ -1,76 +1,105 @@
-# debai-250
+# debAI-bc-250
 
-*[Wersja polska: README.pl.md](README.pl.md)*
+*[English version](README.en.md)*
 
-A minimal, standalone build for running the AMD BC-250 tuning stack on
-**plain Debian 13**, without the rest of SkillFishOS's ISO/desktop pipeline.
-The pieces:
+**AMD BC-250 na stabilnym Debianie 13 (trixie)**: wszystkie poprawki, które
+robią z tej płyty sensowny komputer (40 CU, 8 rdzeni CPU, governor GPU,
+cpufreq), jako zwykłe pakiety `.deb` z jednego repozytorium apt.
 
-0. **`base/`** — start here. Debian 13 with its **stock kernel**: Mesa from
-   trixie-backports (and nothing else from there), the amdgpu parameters the
-   BC-250 needs, the ACPI P-state table for cpufreq, the 8-core unlock,
-   a `umr` build script for the 40 CU, and `debai-check`. See
-   `base/README.md` for what this gets you and what it cannot.
-1. **`kernel/`** — step two: vanilla Linux 7.3.4 + SkillFishOS's 49 BC-250
-   patches (`kernel/patches/`, from their `kernel-build/userpatches-350`) + Debian's own 7.3.4 config,
-   built as `.deb` in a `debian:trixie` container; `uname -r` = `7.3.4-debai`.
-   The stock kernel stays in GRUB as the fallback.
-2. **`tuning/`** — the CU/SMU/GPU-governor/fan control stack
-   (`skillfish-tuner-helper` + `bc250_smu_oc` + `skillfish-cu` +
-   `cyan-skillfish-governor`), extracted with several real wiring bugs fixed
-   (see `tuning/README.md`) — the original had three different,
-   mutually-inconsistent install paths for the same component, and a missing
-   Python dependency that would have made the CPU-OC systemd service crash
-   on start.
-3. **`webui/`** — a browser-based control panel (`skillfish-tunerd`), a
-   trimmed fork of SkillFishOS's web dashboard keeping only the tuner module,
-   with a login screen added (the original tuner page had none — it relied
-   entirely on a bigger SPA shell we're not using here), plus a small
-   Wake-on-LAN status/toggle panel.
-4. **`network/`** — persistent Wake-on-LAN: a systemd unit + udev rule that
-   keep the primary NIC's magic-packet wake enabled across reboots (plain
-   `ethtool -s wol g` alone doesn't survive a reboot). Generic — not
-   BC-250-specific like the other three pieces.
+Instalujesz czystego Debiana, dodajesz repozytorium jednym pakietem i robisz
+`apt install`. Aktualizacje przychodzą przez `apt upgrade`, jak wszystko inne.
 
-Hardware assumption for `kernel/` and `tuning/`: an AMD BC-250 board. None of
-that targets generic hardware — the kernel patches, SMU mailbox commands, and
-CU/WGP register writes are all BC-250-specific. `webui/` and `network/` have
-no such assumption baked in.
+> **Stan: wersja testowa (0.1.0).** Pakiety i kernel są zbudowane i
+> przetestowane w czystym kontenerze Debiana 13 (instalacja, zależności,
+> usuwanie), kernel startuje w maszynie wirtualnej. **Na prawdziwej BC-250
+> jeszcze nic nie było uruchamiane.** Szczegóły:
+> [docs/STATUS.pl.md](docs/STATUS.pl.md).
 
-## Install order
+## Co dostajesz
 
-On the stock Debian kernel (recommended first):
+| | Stockowy kernel Debiana 6.12 | + `debai-kernel` (7.3.4-debai) |
+|---|---|---|
+| RADV / Vulkan (Mesa ≥ 25.1 z backports) | ✅ | ✅ |
+| 40 CU zamiast 24 | ✅ (dla Vulkana) | ✅ (też dla ROCm, z parametrem) |
+| 8 rdzeni / 16 wątków (opcjonalnie) | ✅ | ✅ |
+| cpufreq dla CPU (tabela ACPI) | ✅ | ✅ |
+| Governor GPU | 1000–2000 MHz | 350–2230 MHz |
+| Poprawka TSC (`tsc=directsync`) | ❌ | ✅ |
+| Poprawki gfx1013 (GFXOFF, KFD, SDMA…) | tylko przez parametr | ✅ w kodzie |
+| Panel w przeglądarce, wentylatory, OC CPU | ✅ | ✅ |
+
+Kernel 7.3.4-debai to waniliowy Linux 7.3.4, 49 łatek BC-250 z SkillFishOS
+i konfiguracja z kernela Debiana. Stockowy kernel zostaje w GRUB jako zapasowy.
+
+## Instalacja
+
+**Pełna instrukcja od zera, z ustawieniami BIOS-u i instalatora Debiana:
+[docs/INSTALACJA.md](docs/INSTALACJA.md).**
+
+W skrócie, na świeżym Debianie 13:
 
 ```sh
-cd base   && sudo ./install.sh      # add --enable-8core for 8c/16t; then reboot
-sudo ./build-umr.sh                 # needed for 40 CU
-cd ../tuning && sudo ./install.sh   # governor, CU, CPU OC, fans; then reboot
-sudo debai-check                    # where the machine stands
-cd ../webui  && sudo ./install.sh   # optional
-cd ../network && sudo ./install.sh  # optional
+wget https://github.com/cyryllo/debAI-bc-250/releases/download/apt/debai-archive.deb
+sudo apt install ./debai-archive.deb
+sudo apt update
+sudo apt install debai-bc250          # baza + tuning + panel webowy
+sudo apt install debai-kernel         # opcjonalnie: kernel z łatkami BC-250
+sudo reboot
+sudo debai-check                      # co działa, a co nie
 ```
 
-`kernel/` is step two: `kernel/build.sh` on any machine with docker, then
-`sudo kernel/install.sh out/` on the board. Not yet booted on a BC-250 —
-start on the stock kernel.
+## Narzędzia
 
-See each directory's own `README.md` for details, external dependencies not
-resolved here (`umr`, optionally `vkpeak`, and an unresolved `bc250memcfg`
-reference for VRAM resize), and verification steps.
+Jak używać `debai-check`, panelu w przeglądarce, przełączania CU, 8 rdzeni,
+governora, OC CPU i reszty: **[docs/NARZEDZIA.md](docs/NARZEDZIA.md)**.
 
-Headless by default — the web panel is meant to be opened from another
-device on the LAN, not on the box itself. See `docs/kde-optional.md` if you
-want a local desktop later; it's not needed for anything else here.
+![Panel w przeglądarce: CPU i GPU](docs/img/webui-cpu-pl.png)
+![](docs/img/webui-gpu-pl.png)
 
-## What's deliberately not carried over from SkillFishOS
+*Panel w przeglądarce (zrzut z komputera testowego, nie z BC-250).*
 
-- The ISO/live-build pipeline, first-run wizards, native Qt apps, app store,
-  AI/Ollama stack, remote desktop/terminal, ZeroTier, and auto-rules — none
-  of it is needed for "just the kernel and the tuner," and keeping it out
-  keeps this directory small and easy to reason about. (Wake-on-LAN *is*
-  carried over, in `network/` — see above.)
-- The GitHub-release kernel distribution mechanism — irrelevant for a single
-  personal box; build once, install the `.deb` directly.
-- The passwordless polkit trust model for `skillfish-tuner-helper` **is**
-  carried over as-is — this remains a personal-box design, not something to
-  put on a network you don't fully trust.
+## Pakiety
+
+| Pakiet | Co robi |
+|---|---|
+| `debai-archive` | dodaje to repozytorium, trixie-backports i przypięcie Mesy do backports |
+| `debai-bc250` | metapakiet: `-base` + `-tuning` (+ `-webui` polecany) |
+| `debai-bc250-base` | parametry kernela, tabela ACPI (cpufreq), 8 rdzeni (opt-in), `debai-check`, Mesa ≥ 25.1 |
+| `debai-bc250-tuning` | 40 CU (`skillfish-cu`), governor GPU, OC CPU (wyłączony), moduł wentylatorów |
+| `debai-bc250-webui` | panel w przeglądarce, `https://<adres>:8443/` |
+| `debai-bc250-network` | Wake-on-LAN (opcjonalnie) |
+| `umr` | narzędzie AMD do rejestrów GPU, potrzebne do 40 CU; nie ma go w Debianie |
+| `debai-kernel` | kernel `7.3.4-debai` (image + headers) |
+
+Repozytorium na razie mieści się w wydaniu GitHub
+[`apt`](https://github.com/cyryllo/debAI-bc-250/releases/tag/apt) (płaskie
+repozytorium apt, podpisane). Później przejdzie na własny serwer: wystarczy
+wtedy nowa wersja `debai-archive`.
+
+## Dla budujących
+
+| Katalog | Zawartość |
+|---|---|
+| `base/`, `tuning/`, `webui/`, `network/` | źródła pakietów (skrypty, usługi, konfiguracja) |
+| `kernel/` | przepis kernela: `kernel/build.sh` (docker), łatki w `kernel/patches/` |
+| `packaging/` | `packaging/build.sh` składa wszystkie pakiety poza kernelem (docker) |
+| `apt-repo/` | `keygen.sh` (klucz, raz), `publish.sh` (indeks, podpis, wydanie `apt`) |
+| `docs/` | instrukcje, opis narzędzi, stan prac |
+
+```sh
+kernel/build.sh                 # ~25 min na 16 wątkach, ~40 GB miejsca
+packaging/build.sh
+apt-repo/publish.sh             # buduje i podpisuje repo lokalnie
+apt-repo/publish.sh --upload    # wysyła do wydania "apt"
+```
+
+## Skąd to jest
+
+Prawie cała wiedza o BC-250 pochodzi z
+[SkillFishOS](https://github.com/MTSistemi/SkillFishOS) (Mattia Tadini
+i społeczność): łatki kernela, odblokowanie rdzeni i CU, governor, tabele
+ACPI, tuner. debAI-bc-250 przenosi to na stabilnego Debiana zamiast sid.
+Pozostali autorzy są wymienieni w plikach i w
+[kernel/patches/README.md](kernel/patches/README.md).
+
+Licencja: GPL-3.0, jak SkillFishOS. Łatki kernela: GPL-2.0.

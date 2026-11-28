@@ -4,11 +4,11 @@ Reads one JSON command per line on stdin, writes one JSON reply per line on stdo
 This way the user authenticates ONCE at startup, not per-action."""
 import sys, os, json, subprocess, re, glob, time
 
-# debai-250: canonical install locations (see tuning/README.md). bc250_apply.py
-# needs the `bc250_smu` pip package, which lives in a dedicated venv here, not
-# system python3 — that's what OC_PY is for.
-OC_DIR  = "/opt/bc250_smu_oc"
-OC_PY   = "/opt/bc250_smu_oc/venv/bin/python3"
+# debai-250: install locations of the debai-bc250-tuning package. bc250_smu_oc
+# (bc250-collective, pinned commit) sits in OC_DIR with its bc250_smu package
+# next to bc250_apply.py, so plain system python3 imports it: no venv.
+OC_DIR  = "/usr/lib/bc250-smu-oc"
+OC_PY   = "/usr/bin/python3"
 OC_CONF = "/etc/bc250-smu-oc.conf"
 GOV_CONF= "/etc/cyan-skillfish-governor/config.toml"
 # MEMCFG: unresolved external dependency — bc250memcfg isn't vendored or built
@@ -95,7 +95,7 @@ def get():
     out["fan"]=fan
     cu={"active":active_cu(),"max":40,"floor":7,"rows":{"0.0":7,"0.1":7,"1.0":7,"1.1":7},"live":False}
     try:
-        j=json.loads(sh("/usr/local/bin/skillfish-cu get").stdout)
+        j=json.loads(sh("/usr/bin/skillfish-cu get").stdout)
         cu["active"]=j.get("active_cu",cu["active"]); cu["rows"]=j.get("rows",cu["rows"])
         cu["floor"]=j.get("floor",7); cu["live"]=True
     except Exception: pass  # best-effort: skillfish-cu may be unavailable
@@ -258,16 +258,16 @@ def cu_test():
     def errs():
         s=sh("dmesg --since '16 seconds ago' 2>/dev/null | grep -ciE 'amdgpu.*(fault|timeout|reset|hang|recover|failed)'").stdout.strip()
         return int(s) if s.isdigit() else 0
-    try: cur=json.loads(sh("/usr/local/bin/skillfish-cu get").stdout).get("rows",{})
+    try: cur=json.loads(sh("/usr/bin/skillfish-cu get").stdout).get("rows",{})
     except Exception: cur={}
     order=["0.0","0.1","1.0","1.1"]
     res=[]
-    sh("/usr/local/bin/skillfish-cu set-rows 7 7 7 7"); time.sleep(1)
+    sh("/usr/bin/skillfish-cu set-rows 7 7 7 7"); time.sleep(1)
     base,_=vk()
     for rk in order:
         for wgp in (3,4):
             rows={k:7 for k in order}; rows[rk]=7|(1<<wgp)
-            sh("/usr/local/bin/skillfish-cu set-rows %d %d %d %d"%(rows["0.0"],rows["0.1"],rows["1.0"],rows["1.1"]))
+            sh("/usr/bin/skillfish-cu set-rows %d %d %d %d"%(rows["0.0"],rows["0.1"],rows["1.0"],rows["1.1"]))
             time.sleep(1)
             g,rc=vk(); e=errs(); al=alive()
             # defect = GPU fault/hang/no-response under load (the silicon-lottery symptom).
@@ -279,12 +279,12 @@ def cu_test():
                         "gflops":round(g),"errors":e,"verdict":verdict})
             time.sleep(1.5)
     # headline: full 40-CU sustained run (vkpeak to completion) + GPU error scan
-    sh("/usr/local/bin/skillfish-cu max"); time.sleep(1)
+    sh("/usr/bin/skillfish-cu max"); time.sleep(1)
     rf=sh("cd %s && ./vkpeak"%vdir, t=120)
     mf=re.search(r'fp32-scalar\s*=\s*([\d.]+)', rf.stdout)
     full=round(float(mf.group(1)) if mf else 0.0); full_err=errs()
     g0=lambda k: int(cur.get(k,31))
-    sh("/usr/local/bin/skillfish-cu set-rows %d %d %d %d"%(g0("0.0"),g0("0.1"),g0("1.0"),g0("1.1")))
+    sh("/usr/bin/skillfish-cu set-rows %d %d %d %d"%(g0("0.0"),g0("0.1"),g0("1.0"),g0("1.1")))
     bad=sum(1 for x in res if x["verdict"]=="FAIL")
     na=sum(1 for x in res if x["verdict"]=="N/A")
     return {"ok":True,"baseline":round(base),"results":res,"bad":bad,"na":na,
@@ -295,8 +295,8 @@ def cu_apply(rows):
     try:
         r=[int(x)&0x1f for x in rows][:4]
         while len(r)<4: r.append(0x07)
-        rc=sh("/usr/local/bin/skillfish-cu set-rows %s"%(" ".join(str(x) for x in r))).returncode
-        j=json.loads(sh("/usr/local/bin/skillfish-cu get").stdout)
+        rc=sh("/usr/bin/skillfish-cu set-rows %s"%(" ".join(str(x) for x in r))).returncode
+        j=json.loads(sh("/usr/bin/skillfish-cu get").stdout)
         return {"ok":rc==0,"active":j.get("active_cu"),"rows":j.get("rows")}
     except Exception as e:
         return {"ok":False,"err":str(e)}

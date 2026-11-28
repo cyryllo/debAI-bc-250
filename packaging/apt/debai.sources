@@ -1,0 +1,7 @@
+# debAI-bc-250 packages (installed by debai-archive).
+# For now a flat repository published as the GitHub release "apt";
+# a later debai-archive version moves it to its own server.
+Types: deb
+URIs: https://github.com/cyryllo/debAI-bc-250/releases/download/apt/
+Suites: ./
+Signed-By: /usr/share/keyrings/debai-archive-keyring.gpg

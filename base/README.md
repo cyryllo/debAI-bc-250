@@ -4,10 +4,12 @@ Step one of debai-250: a stable Debian 13 system with as much of the BC-250
 tuning as works **without a custom kernel**. Only two things move faster than
 Debian stable: Mesa, from trixie-backports, and nothing else from there.
 
+Packaged as `debai-bc250-base` (built by `../packaging/build.sh`). Install
+it from the apt repository, see `../docs/INSTALL.en.md`:
+
 ```sh
-sudo ./install.sh [--enable-8core] [--no-acpi]   # then reboot
-sudo ./build-umr.sh                              # for 40 CU
-sudo ../tuning/install.sh                        # then reboot
+sudo apt install debai-bc250      # base + tuning + web panel
+sudo reboot
 sudo debai-check
 ```
 
@@ -15,11 +17,11 @@ sudo debai-check
 
 | Piece | Where | Why |
 |---|---|---|
-| Mesa 26.1.x from trixie-backports | `apt/` -> `/etc/apt/...` | trixie's Mesa 25.0.7 predates RADV support for the BC-250 (25.1). The pin covers `src:mesa` only. |
+| Mesa 26.1.x from trixie-backports | `../packaging/apt/` (package `debai-archive`) -> `/etc/apt/...` | trixie's Mesa 25.0.7 predates RADV support for the BC-250 (25.1). The pin covers `src:mesa` only. |
 | amdgpu parameters | `grub/90-debai-bc250.cfg` -> `/etc/default/grub.d/` | GFXOFF off (the GPU can hang waking from it), OverDrive on (the governor needs `pp_od_clk_voltage`), TTM sized for shared VRAM, `split_lock_detect=off`. Appends only; your own values win. |
 | ACPI P-states | `acpi/`, `bin/debai-acpi-pstates` | The firmware has no `_PSS`, so no cpufreq: cores idle near 1400 MHz instead of 800. Needs Secure Boot off. |
-| 8-core unlock | `bin/skillfish-core-unlock`, `systemd/` | SkillFishOS's script, unchanged: SMU message 0x98 sets the core mask 0x77 -> 0xFF, then one warm reboot. Opt-in with `--enable-8core`. |
-| `umr` 1.0.11 | `build-umr.sh` | `skillfish-cu` writes the WGP masks through it. Not packaged in Debian. |
+| 8-core unlock | `bin/skillfish-core-unlock`, `systemd/` | SkillFishOS's script, unchanged: SMU message 0x98 sets the core mask 0x77 -> 0xFF, then one warm reboot. Opt-in: `touch /etc/skillfish/core-unlock.abilitato`. |
+| `umr` 1.0.11 | package `umr` (`../packaging/build.sh`) | `skillfish-cu` writes the WGP masks through it. Not packaged in Debian. |
 | `debai-check` | `bin/` | Read-only report of everything above. |
 
 ## What you get on the stock kernel, and what you don't

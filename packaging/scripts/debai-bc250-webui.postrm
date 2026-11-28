@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove|purge) [ -d /run/systemd/system ] && systemctl daemon-reload || true ;;
+esac
+[ "$1" = purge ] && rm -f /etc/skillfish/tunerd.json && { rmdir /etc/skillfish 2>/dev/null || true; }
+
+exit 0

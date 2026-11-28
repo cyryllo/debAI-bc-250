@@ -1,0 +1,31 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    # Edited by the tuner, so not a conffile: seeded once, then left alone.
+    if [ ! -f /etc/bc250-smu-oc.conf ]; then
+        cat > /etc/bc250-smu-oc.conf <<'EOF'
+[overclock]
+frequency = 3900
+scale = -24
+max_temperature = 85
+EOF
+    fi
+    /usr/libexec/debai-250/governor-config >/dev/null 2>&1 || true
+
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
+    # Both skip themselves on anything that is not a BC-250 (ExecCondition).
+    systemctl enable skillfish-cu.service cyan-skillfish-governor.service >/dev/null 2>&1 || true
+    # The CPU overclock is NOT turned on by the package: enable it yourself
+    # (tuner, or: sudo systemctl enable --now bc250-smu-oc) once you know the
+    # board is stable.
+    if [ -n "$2" ] && [ -d /run/systemd/system ]; then
+        systemctl try-restart cyan-skillfish-governor.service >/dev/null 2>&1 || true
+    fi
+    if [ -z "$2" ]; then
+        echo "debai: tuning installed. 40 CU and the GPU governor start at the next boot."
+        echo "       CPU overclock is off; see /usr/share/doc/debai-bc250-tuning/README.md"
+    fi
+fi
+
+exit 0

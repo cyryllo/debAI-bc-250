@@ -92,18 +92,57 @@ kompilatora).
   jest BC-250** — na nim nie da się testować sprzętu, tylko budować i
   symulować.
 
-## Co zostało zrobione (commit `8c4d796`)
+## Pakiety i repozytorium apt (2026-11-28)
 
-`base/`: `install.sh`, pinning Mesy, `grub/90-debai-bc250.cfg`, tabele ACPI +
-`debai-acpi-pstates`, `skillfish-core-unlock` (bez zmian od autora, opt-in
-`--enable-8core`), `build-umr.sh`, `debai-check` (tylko odczyt), README
-z zestawieniem „co dostajemy / czego nie”.
+Instalacja to teraz: czysty Debian 13 → `debai-archive` → `apt install`
+(instrukcja: `docs/INSTALACJA.md`). Stare `install.sh` / `build-umr.sh`
+usunięte — jedna droga instalacji.
 
-`tuning/`: `skillfish-cu` zsynchronizowany z autorem; `install.sh` wybiera
-krzywą governora wg zakresu z `pp_od_clk_voltage`
-(`config-stock-kernel.toml`, 1000–2000 MHz); `skillfish-tuner-helper`
-przycina krzywe do zakresu kernela (przetestowane na przykładowych
-danych); unit governora z `ExecCondition=skillfish-is-bc250`.
+Pakiety (`packaging/build.sh`, kontener `debian:trixie`, `dpkg-deb`, bez
+debhelpera), wersja z `packaging/VERSION` (0.1.0):
+- `debai-archive` — klucz, `debai.sources` (płaskie repo), backports, pin Mesy.
+- `debai-bc250-base` — `Depends` na Mesę `>= 25.1~` (więc apt bierze ją
+  z backports), `firmware-amd-graphics`, grub.d, ACPI (włączane w postinst na
+  BC-250 przy pierwszej instalacji, jeśli nie ma Secure Boot), core unlock
+  (opt-in plikiem `/etc/skillfish/core-unlock.abilitato`), `debai-check`.
+- `umr` 1.0.11 — budowany z tagu, sprawdzany commit `595b864…`,
+  prefiks `/usr`, bez GUI/serwera/LLVM; `cyan_skillfish.asic` w bazie.
+- `debai-bc250-tuning` — `bc250_smu_oc` z upstreamu (commit `17294cb…`,
+  czysty Python, bez venv i pip), **OC CPU zainstalowane, ale wyłączone**
+  (wcześniej `install.sh` włączał je od razu); governor dostał
+  `ExecStartPre=/usr/libexec/debai-250/governor-config`, który przy każdym
+  starcie wybiera krzywą dla działającego kernela (tylko gdy plik konfiguracji
+  jest bajt w bajt jednym z naszych dwóch).
+- `debai-bc250-webui` — domyślny login = użytkownik z uid 1000.
+- `debai-bc250-network`, metapakiety `debai-bc250` i `debai-kernel`.
+- Ścieżki: wszystko w `/usr/bin`, `/usr/lib`, `/usr/share` (nic w
+  `/usr/local` ani `/opt`).
+
+Repozytorium: **płaskie repo apt jako GitHub Release `apt`** (decyzja
+Cyryla: na razie release, później własny serwer). Kernel ma 124 MB, a GitHub
+nie przyjmuje plików > 100 MB w repo i na Pages, za to w assetach release do
+2 GB. Dzięki temu kernel jest w podpisanym indeksie jak każdy pakiet (autor
+SkillFishOS obchodzi to pakietem-wrapperem pobierającym `.deb` w postinst).
+Przeprowadzka na własny serwer = nowa wersja `debai-archive` z innym `URIs`.
+- Klucz: ed25519 `A423197DD57D4D9C2F8EC6EE90DF6377A0970F15`
+  („debAI-bc-250 APT archive”, bez e-maila), prywatny w
+  `~/.local/share/debai-apt/gnupg` (bez hasła), **do skopiowania offline**.
+  Publiczny: `packaging/apt/debai-archive-keyring.gpg`.
+- `apt-repo/publish.sh` składa repo (`apt-ftparchive`, `InRelease`,
+  `Release.gpg`), pomija `-dbg` (1,1 GB) i `linux-libc-dev`; `--upload`
+  wysyła do release `apt` i kasuje stare assety.
+
+Sprawdzone w czystym kontenerze `debian:trixie` (repo z `file:`): pełna
+ścieżka `debai-archive` → `apt update` → `apt install debai-bc250
+debai-kernel debai-bc250-network` przechodzi; Mesa 26.1.6 z backports;
+usługi włączone; `bc250_smu` importuje się systemowym `python3`; `umr`
+działa; `purge` sprząta `/etc`. `update-grub` w kontenerze się nie udaje
+(brak `/boot/grub`) — oczekiwane. Niesprawdzone: pobieranie z prawdziwego
+URL-a release (przekierowania GitHub → apt).
+
+Zrzuty panelu webowego: z kontenera na laptopie (Playwright/Chromium), PL i EN,
+w `docs/img/`, podpisane jako „nie z BC-250”. Zrzuty `debai-check` i panelu
+z płyty — do zrobienia na BC-250 (`docs/img/README.md`).
 
 ## Krok 2: kernel 7.3.4-debai (2026-11-28)
 
@@ -128,45 +167,56 @@ Decyzje:
   płytce → DKMS (np. `nct6687`) się zgadza.
 - Tarball sprawdzany podpisem `sha256sums.asc` (klucz kernel.org autosigner
   `B8868C80…89DA6B1`, pobierany przez WKD) i sumą SHA-256.
-- `install.sh` na płytce instaluje tylko `linux-image` i `linux-headers`
-  (nie `linux-libc-dev` — podmieniłby Debianowy — i nie `-dbg`),
-  `apt-mark hold`, `update-grub`.
+- Instalacja przez apt (`debai-kernel`); do repo idą tylko `linux-image`
+  i `linux-headers` (nie `linux-libc-dev` — podmieniłby Debianowy — i nie
+  `-dbg`). `apt-mark hold` niepotrzebny: aktualizacje kernela są nasze.
 - `tsc=directsync` dodane do `base/grub/90-debai-bc250.cfg` dla obu kerneli:
   stockowe 6.12 parsuje `tsc=` i po cichu ignoruje nieznane wartości
   (sprawdzone w `tsc_setup`). `ppfeaturemask` zostaje `0xfff77ef7` (z
   OverDrive) — wspólna linia poleceń dla obu wpisów GRUB.
 - `debai-check` pokazuje, czy działa kernel `-debai` czy stockowy.
 
-Wynik budowy: BUILD_RESULT_PLACEHOLDER
+Wynik budowy (2026-11-28): **zbudowany**, 21 min na 16 wątkach.
+`linux-image-7.3.4-debai_7.3.4-1debai1` 124 MB, `linux-headers` 11 MB,
+`-dbg` 1,1 GB, `linux-libc-dev`. Sprawdzone: `vermagic 7.3.4-debai`, moduły
+podpisane, w `amdgpu` są wszystkie parametry `bc250_*` i `cs_eight_core_map`,
+`amdgpu_smu_send_raw` w module, `CONFIG_SCHED_CLASS_EXT=y`. **Startuje
+w QEMU/KVM** (busybox initrd) do userspace z `tsc=directsync`, `sched_ext`
+obecny. Jedyne ostrzeżenie budowy: brak `rustfmt` (formatowanie bindgen,
+nieszkodliwe; dodany do Dockerfile).
 
 ## Niesprawdzone / otwarte pytania
 
-- Nic nie było uruchomione na BC-250.
-- Budowa `umr` nie przetestowana (laptop nie ma pakietów `-dev`).
+- **Nic nie było uruchomione na BC-250** (ani pakiety, ani kernel).
+- apt z prawdziwego URL-a release GitHuba (przekierowanie na
+  `release-assets.githubusercontent.com`) — sprawdzić po pierwszej publikacji.
 - Czy dołączony binarny `cyan-skillfish-governor` dobrze działa z dolnym
-  punktem 1000 MHz.
+  punktem 1000 MHz (stockowy kernel).
 - Czy zapis CU przez `umr` trzyma się na stockowym 6.12 (autor mierzył na
   swoim kernelu z wyłączonym GFXOFF w kodzie).
 - Czy na stockowym kernelu TSC zostaje źródłem zegara (`debai-check`).
-- `bc250memcfg` (zmiana VRAM) — w tunerze odwołanie bez źródła;
+- Czy świeży Debian na BC-250 (przed naszymi pakietami, z GFXOFF) w ogóle
+  stabilnie startuje — instrukcja ma obejście przez GRUB `e`.
+- Panel: podpowiedź w CU „pierwsze 3 kolumny zablokowane” jest nieaktualna
+  wobec `skillfish-cu` (każdą WGP da się wyłączyć) — do poprawy w `tuner.html`.
+- `bc250memcfg` (zmiana VRAM) — w panelu odwołanie bez źródła;
   autor wskazuje https://github.com/fanoush/bc250_memcfg.
+- `cyan-skillfish-governor` to binarka bez źródeł w repo.
 
 ## Następne kroki
 
-1. **Test kroku 1 na BC-250**: `base/install.sh --enable-8core`, restart,
-   `build-umr.sh`, `tuning/install.sh`, restart, `sudo debai-check` —
-   wynik wkleić do sesji.
-2. **Krok 2 — kernel 7.3.4-debai**: zbudowany na laptopie (patrz wyżej);
-   test na BC-250: skopiować `~/debai-250-kernel-build/out/`,
-   `sudo kernel/install.sh out/`, restart, `uname -r`, `sudo debai-check`,
-   `cat /sys/devices/system/clocksource/clocksource0/current_clocksource`,
+1. **Publikacja release `apt`** (`apt-repo/publish.sh --upload`) — za zgodą
+   Cyryla; potem `apt update` z prawdziwego URL-a w czystym kontenerze.
+2. **Test na BC-250** według `docs/INSTALACJA.md`: najpierw `debai-bc250` na
+   stockowym kernelu, `sudo debai-check`; potem `debai-kernel`, restart,
+   `uname -r`, `sudo debai-check`,
    `grep -a SCLK /sys/class/drm/card*/device/pp_od_clk_voltage` (ma być
-   350–2230), `ls /sys/kernel/debug/dri/*/amdgpu_smu_send_raw`.
-3. Po kroku 2: governor autora (`packages/skillfish-vf-governor`) zamiast
-   `cyan-skillfish-governor`, krzywa 350–2200.
-4. **Narzędzie `debai`** (CLI: status, CU, GPU, CPU) na tym samym helperze
-   co panel webowy; panel webowy jako GUI.
-5. **Pakiety `.deb` + repozytorium apt** dla `base/`, `tuning/`, narzędzia
-   i kernela.
+   350–2230), `ls /sys/kernel/debug/dri/*/amdgpu_smu_send_raw`. Zrzuty
+   z `docs/img/README.md`.
+3. Po teście kernela: governor autora (`packages/skillfish-vf-governor`)
+   zamiast `cyan-skillfish-governor`, krzywa 350–2200.
+4. **Narzędzie `debai`** (CLI: status, CU, GPU, CPU, 8 rdzeni) na tym samym
+   helperze co panel webowy.
+5. Własny serwer apt (Cyryl) → nowa wersja `debai-archive`.
 6. **ISO**: live-build na trixie, wzorowane na `iso/` autora, z naszymi
-   pakietami.
+   pakietami z repo.

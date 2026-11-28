@@ -1,0 +1,29 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    install -d /etc/skillfish
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
+    # Installed always, does something only with /etc/skillfish/core-unlock.abilitato
+    # (ConditionPathExists in the unit): the 8-core unlock is opt-in.
+    systemctl enable skillfish-core-unlock.service >/dev/null 2>&1 || true
+
+    # ACPI P-state table (cpufreq): on by default on a BC-250 at first install,
+    # unless Secure Boot is on (lockdown ignores ACPI tables from the initrd).
+    if [ -z "$2" ] && grep -qi 'AMD BC-250' /proc/cpuinfo 2>/dev/null; then
+        if mokutil --sb-state 2>/dev/null | grep -qi 'SecureBoot enabled'; then
+            echo "debai: Secure Boot is on, ACPI P-states NOT enabled (turn it off, then: sudo debai-acpi-pstates enable)"
+        else
+            debai-acpi-pstates enable >/dev/null || echo "debai: debai-acpi-pstates enable failed"
+        fi
+    fi
+    # Kernel parameters from /etc/default/grub.d/90-debai-bc250.cfg.
+    if command -v update-grub >/dev/null 2>&1; then update-grub 2>/dev/null || echo "debai: update-grub failed"; fi
+
+    if [ -z "$2" ]; then
+        echo "debai: BC-250 base installed. Reboot for the kernel parameters and ACPI table."
+        echo "       8 cores (opt-in): sudo touch /etc/skillfish/core-unlock.abilitato && sudo reboot"
+    fi
+fi
+
+exit 0
